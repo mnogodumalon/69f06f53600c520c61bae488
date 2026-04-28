@@ -86,11 +86,15 @@ export default function DashboardOverview() {
       );
     }
     const q = ressourceSearch.toLowerCase();
-    if (!q) return base;
-    return base.filter(r =>
-      r.fields.ressource_titel?.toLowerCase().includes(q) ||
-      r.fields.autor_quelle?.toLowerCase().includes(q) ||
-      r.fields.beschreibung_ressource?.toLowerCase().includes(q)
+    if (q) {
+      base = base.filter(r =>
+        r.fields.ressource_titel?.toLowerCase().includes(q) ||
+        r.fields.autor_quelle?.toLowerCase().includes(q) ||
+        r.fields.beschreibung_ressource?.toLowerCase().includes(q)
+      );
+    }
+    return [...base].sort((a, b) =>
+      (a.fields.ressource_titel ?? '').localeCompare(b.fields.ressource_titel ?? '', 'de')
     );
   }, [ressourcenLinks, selectedKategorie, ressourceSearch]);
 
