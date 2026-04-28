@@ -1,4 +1,5 @@
-import type { RessourcenLinks } from '@/types/app';
+import type { RessourcenLinks, Kategorien } from '@/types/app';
+import { extractRecordId } from '@/services/livingAppsService';
 import {
   Dialog, DialogContent, DialogHeader,
   DialogTitle,
@@ -6,16 +7,23 @@ import {
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { IconPencil } from '@tabler/icons-react';
+import { IconPencil, IconFileText } from '@tabler/icons-react';
 
 interface RessourcenLinksViewDialogProps {
   open: boolean;
   onClose: () => void;
   record: RessourcenLinks | null;
   onEdit: (record: RessourcenLinks) => void;
+  kategorienList: Kategorien[];
 }
 
-export function RessourcenLinksViewDialog({ open, onClose, record, onEdit }: RessourcenLinksViewDialogProps) {
+export function RessourcenLinksViewDialog({ open, onClose, record, onEdit, kategorienList }: RessourcenLinksViewDialogProps) {
+  function getKategorienDisplayName(url?: unknown) {
+    if (!url) return '—';
+    const id = extractRecordId(url);
+    return kategorienList.find(r => r.record_id === id)?.fields.kategoriename ?? '—';
+  }
+
   if (!record) return null;
 
   return (
@@ -32,6 +40,22 @@ export function RessourcenLinksViewDialog({ open, onClose, record, onEdit }: Res
         </div>
 
         <div className="space-y-4">
+          <div className="space-y-1">
+            <Label className="text-xs text-muted-foreground">URL zur Ressource-Datei</Label>
+            <p className="text-sm">{record.fields.ressource_datei_url ?? '—'}</p>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs text-muted-foreground">Datei zur Ressource hochladen</Label>
+            {record.fields.ressource_datei ? (
+              <div className="relative w-full rounded-lg bg-muted overflow-hidden border">
+                <img src={record.fields.ressource_datei} alt="" className="w-full h-auto object-contain" />
+              </div>
+            ) : <p className="text-sm text-muted-foreground">—</p>}
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs text-muted-foreground">Kategorie auswählen</Label>
+            <p className="text-sm">{getKategorienDisplayName(record.fields.ressource_kategorie)}</p>
+          </div>
           <div className="space-y-1">
             <Label className="text-xs text-muted-foreground">Titel der Ressource</Label>
             <p className="text-sm">{record.fields.ressource_titel ?? '—'}</p>

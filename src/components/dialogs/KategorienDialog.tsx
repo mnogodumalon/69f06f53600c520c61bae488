@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import type { Kategorien } from '@/types/app';
 import { APP_IDS } from '@/types/app';
-import { extractRecordId, createRecordUrl, cleanFieldsForApi, getUserProfile } from '@/services/livingAppsService';
+import { extractRecordId, createRecordUrl, cleanFieldsForApi, uploadFile, getUserProfile } from '@/services/livingAppsService';
 import {
   Dialog, DialogContent, DialogHeader,
   DialogTitle, DialogFooter,
@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { IconArrowBigDownLinesFilled, IconCamera, IconCircleCheck, IconClipboard, IconFileText, IconLoader2, IconPhotoPlus, IconSparkles, IconUpload, IconX } from '@tabler/icons-react';
-import { fileToDataUri, extractFromInput, extractPhotoMeta, reverseGeocode } from '@/lib/ai';
+import { fileToDataUri, extractFromInput, extractPhotoMeta, reverseGeocode, dataUriToBlob } from '@/lib/ai';
 import { lookupKey } from '@/lib/formatters';
 
 interface KategorienDialogProps {
@@ -118,7 +118,7 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, enabl
         }
       }
       const photoContext = contextParts.length ? contextParts.join('\n') : undefined;
-      const schema = `{\n  "kategoriename": string | null, // Kategoriename\n  "themenbereich": LookupValue | null, // Themenbereich (select one key: "grundlagen" | "methoden" | "anwendungen" | "ethik" | "infrastruktur" | "daten") mapping: grundlagen=Grundlagen & Theorie, methoden=Methoden & Algorithmen, anwendungen=Anwendungsgebiete, ethik=Ethik & Gesellschaft, infrastruktur=Infrastruktur & Tools, daten=Daten & Datenverarbeitung\n  "farbe": LookupValue | null, // Farbe (zur visuellen Kennzeichnung) (select one key: "blau" | "gruen" | "orange" | "rot" | "lila" | "tuerkis" | "gelb") mapping: blau=🔵 Blau, gruen=🟢 Grün, orange=🟠 Orange, rot=🔴 Rot, lila=🟣 Lila, tuerkis=🩵 Türkis, gelb=🟡 Gelb\n  "icon_emoji": string | null, // Icon / Emoji\n  "beschreibung_kategorie": string | null, // Beschreibung der Kategorie\n}`;
+      const schema = `{\n  "kategoriename": string | null, // Kategoriename\n  "themenbereich": LookupValue | null, // Themenbereich (select one key: "grundlagen" | "methoden" | "anwendungen" | "ethik" | "infrastruktur" | "daten" | "uebersichten" | "empfehlungen" | "presse_artikel") mapping: grundlagen=Grundlagen & Theorie, methoden=Methoden & Algorithmen, anwendungen=Anwendungsgebiete, ethik=Ethik & Gesellschaft, infrastruktur=Infrastruktur & Tools, daten=Daten & Datenverarbeitung, uebersichten=Übersichten, empfehlungen=Empfehlungen, presse_artikel=Presse Artikel\n  "farbe": LookupValue | null, // Farbe (zur visuellen Kennzeichnung) (select one key: "blau" | "gruen" | "orange" | "rot" | "lila" | "tuerkis" | "gelb" | "flamingo" | "braun") mapping: blau=🔵 Blau, gruen=🟢 Grün, orange=🟠 Orange, rot=🔴 Rot, lila=🟣 Lila, tuerkis=🩵 Türkis, gelb=🟡 Gelb, flamingo=⚪️ Grau, braun=🟤 Braun\n  "icon_emoji": string | null, // Icon / Emoji\n  "beschreibung_kategorie": string | null, // Beschreibung der Kategorie\n  "kategorie_datei_url": string | null, // URL zur Kategorie-Datei\n}`;
       const raw = await extractFromInput<Record<string, unknown>>(schema, {
         dataUri: uri,
         userText: aiText.trim() || undefined,
@@ -136,6 +136,16 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, enabl
         }
         return merged as Partial<Kategorien['fields']>;
       });
+      // Upload scanned file to file fields
+      if (file && (file.type.startsWith('image/') || file.type === 'application/pdf')) {
+        try {
+          const blob = dataUriToBlob(uri!);
+          const fileUrl = await uploadFile(blob, file.name);
+          setFields(prev => ({ ...prev, kategorie_datei: fileUrl }));
+        } catch (uploadErr) {
+          console.error('File upload failed:', uploadErr);
+        }
+      }
       setAiText('');
       setScanSuccess(true);
       setTimeout(() => setScanSuccess(false), 3000);
@@ -365,6 +375,74 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, enabl
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
+            <Label htmlFor="kategorie_datei">Datei zur Kategorie hochladen</Label>
+            {fields.kategorie_datei ? (
+              <div className="flex items-center gap-3 rounded-lg border p-2">
+                <div className="relative h-14 w-14 shrink-0 rounded-md bg-muted overflow-hidden">
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <IconFileText size={20} className="text-muted-foreground" />
+                  </div>
+                  <img
+                    src={fields.kategorie_datei}
+                    alt=""
+                    className="relative h-full w-full object-cover"
+                    onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                  />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm truncate text-foreground">{fields.kategorie_datei.split("/").pop()}</p>
+                  <div className="flex gap-2 mt-1">
+                    <label
+                      className="text-xs text-primary hover:underline cursor-pointer"
+                    >
+                      Ändern
+                      <input
+                        type="file"
+                        accept="image/*,.pdf"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          try {
+                            const fileUrl = await uploadFile(file, file.name);
+                            setFields(f => ({ ...f, kategorie_datei: fileUrl }));
+                          } catch (err) { console.error('Upload failed:', err); }
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="text-xs text-muted-foreground hover:text-destructive"
+                      onClick={() => setFields(f => ({ ...f, kategorie_datei: undefined }))}
+                    >
+                      Entfernen
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <label
+                className="flex flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-muted-foreground/25 p-4 cursor-pointer hover:border-primary/50 hover:bg-muted/50 transition-colors"
+              >
+                <IconUpload size={20} className="text-muted-foreground" />
+                <span className="text-sm text-muted-foreground">Datei hochladen</span>
+                <input
+                  type="file"
+                  accept="image/*,.pdf"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    try {
+                      const fileUrl = await uploadFile(file, file.name);
+                      setFields(f => ({ ...f, kategorie_datei: fileUrl }));
+                    } catch (err) { console.error('Upload failed:', err); }
+                  }}
+                />
+              </label>
+            )}
+          </div>
+          <div className="space-y-2">
             <Label htmlFor="kategoriename">Kategoriename</Label>
             <Input
               id="kategoriename"
@@ -387,6 +465,9 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, enabl
                 <SelectItem value="ethik">Ethik & Gesellschaft</SelectItem>
                 <SelectItem value="infrastruktur">Infrastruktur & Tools</SelectItem>
                 <SelectItem value="daten">Daten & Datenverarbeitung</SelectItem>
+                <SelectItem value="uebersichten">Übersichten</SelectItem>
+                <SelectItem value="empfehlungen">Empfehlungen</SelectItem>
+                <SelectItem value="presse_artikel">Presse Artikel</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -406,6 +487,8 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, enabl
                 <SelectItem value="lila">🟣 Lila</SelectItem>
                 <SelectItem value="tuerkis">🩵 Türkis</SelectItem>
                 <SelectItem value="gelb">🟡 Gelb</SelectItem>
+                <SelectItem value="flamingo">⚪️ Grau</SelectItem>
+                <SelectItem value="braun">🟤 Braun</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -424,6 +507,14 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, enabl
               value={fields.beschreibung_kategorie ?? ''}
               onChange={e => setFields(f => ({ ...f, beschreibung_kategorie: e.target.value }))}
               rows={3}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="kategorie_datei_url">URL zur Kategorie-Datei</Label>
+            <Input
+              id="kategorie_datei_url"
+              value={fields.kategorie_datei_url ?? ''}
+              onChange={e => setFields(f => ({ ...f, kategorie_datei_url: e.target.value }))}
             />
           </div>
           <DialogFooter>

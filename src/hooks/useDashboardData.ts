@@ -1,22 +1,22 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import type { Kategorien, RessourcenLinks } from '@/types/app';
+import type { RessourcenLinks, Kategorien } from '@/types/app';
 import { LivingAppsService } from '@/services/livingAppsService';
 
 export function useDashboardData() {
-  const [kategorien, setKategorien] = useState<Kategorien[]>([]);
   const [ressourcenLinks, setRessourcenLinks] = useState<RessourcenLinks[]>([]);
+  const [kategorien, setKategorien] = useState<Kategorien[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
   const fetchAll = useCallback(async () => {
     setError(null);
     try {
-      const [kategorienData, ressourcenLinksData] = await Promise.all([
-        LivingAppsService.getKategorien(),
+      const [ressourcenLinksData, kategorienData] = await Promise.all([
         LivingAppsService.getRessourcenLinks(),
+        LivingAppsService.getKategorien(),
       ]);
-      setKategorien(kategorienData);
       setRessourcenLinks(ressourcenLinksData);
+      setKategorien(kategorienData);
     } catch (err) {
       setError(err instanceof Error ? err : new Error('Fehler beim Laden der Daten'));
     } finally {
@@ -30,12 +30,12 @@ export function useDashboardData() {
   useEffect(() => {
     async function silentRefresh() {
       try {
-        const [kategorienData, ressourcenLinksData] = await Promise.all([
-          LivingAppsService.getKategorien(),
+        const [ressourcenLinksData, kategorienData] = await Promise.all([
           LivingAppsService.getRessourcenLinks(),
+          LivingAppsService.getKategorien(),
         ]);
-        setKategorien(kategorienData);
         setRessourcenLinks(ressourcenLinksData);
+        setKategorien(kategorienData);
       } catch {
         // silently ignore — stale data is better than no data
       }
@@ -45,5 +45,11 @@ export function useDashboardData() {
     return () => window.removeEventListener('dashboard-refresh', handleRefresh);
   }, []);
 
-  return { kategorien, setKategorien, ressourcenLinks, setRessourcenLinks, loading, error, fetchAll };
+  const kategorienMap = useMemo(() => {
+    const m = new Map<string, Kategorien>();
+    kategorien.forEach(r => m.set(r.record_id, r));
+    return m;
+  }, [kategorien]);
+
+  return { ressourcenLinks, setRessourcenLinks, kategorien, setKategorien, loading, error, fetchAll, kategorienMap };
 }

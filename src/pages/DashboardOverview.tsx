@@ -439,6 +439,7 @@ export default function DashboardOverview() {
           fetchAll();
         }}
         defaultValues={editRessource?.fields}
+        kategorienList={kategorien}
         enablePhotoScan={AI_PHOTO_SCAN['RessourcenLinks']}
       />
 

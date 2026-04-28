@@ -1,11 +1,11 @@
 import { useState, useMemo, useCallback } from 'react';
 import { useDashboardData } from '@/hooks/useDashboardData';
-import type { Kategorien, RessourcenLinks } from '@/types/app';
+import type { RessourcenLinks, Kategorien } from '@/types/app';
 import { LivingAppsService, extractRecordId, cleanFieldsForApi } from '@/services/livingAppsService';
-import { KategorienDialog } from '@/components/dialogs/KategorienDialog';
-import { KategorienViewDialog } from '@/components/dialogs/KategorienViewDialog';
 import { RessourcenLinksDialog } from '@/components/dialogs/RessourcenLinksDialog';
 import { RessourcenLinksViewDialog } from '@/components/dialogs/RessourcenLinksViewDialog';
+import { KategorienDialog } from '@/components/dialogs/KategorienDialog';
+import { KategorienViewDialog } from '@/components/dialogs/KategorienViewDialog';
 import { BulkEditDialog } from '@/components/dialogs/BulkEditDialog';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { PageShell } from '@/components/PageShell';
@@ -22,17 +22,13 @@ import {
   SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { IconPencil, IconTrash, IconPlus, IconFilter, IconX, IconArrowsUpDown, IconArrowUp, IconArrowDown, IconSearch, IconCopy } from '@tabler/icons-react';
+import { IconPencil, IconTrash, IconPlus, IconFilter, IconX, IconArrowsUpDown, IconArrowUp, IconArrowDown, IconSearch, IconCopy, IconFileText } from '@tabler/icons-react';
 
 // Field metadata per entity for bulk edit and column filters
-const KATEGORIEN_FIELDS = [
-  { key: 'kategoriename', label: 'Kategoriename', type: 'string/text' },
-  { key: 'themenbereich', label: 'Themenbereich', type: 'lookup/select', options: [{ key: 'grundlagen', label: 'Grundlagen & Theorie' }, { key: 'methoden', label: 'Methoden & Algorithmen' }, { key: 'anwendungen', label: 'Anwendungsgebiete' }, { key: 'ethik', label: 'Ethik & Gesellschaft' }, { key: 'infrastruktur', label: 'Infrastruktur & Tools' }, { key: 'daten', label: 'Daten & Datenverarbeitung' }] },
-  { key: 'farbe', label: 'Farbe (zur visuellen Kennzeichnung)', type: 'lookup/radio', options: [{ key: 'blau', label: '🔵 Blau' }, { key: 'gruen', label: '🟢 Grün' }, { key: 'orange', label: '🟠 Orange' }, { key: 'rot', label: '🔴 Rot' }, { key: 'lila', label: '🟣 Lila' }, { key: 'tuerkis', label: '🩵 Türkis' }, { key: 'gelb', label: '🟡 Gelb' }] },
-  { key: 'icon_emoji', label: 'Icon / Emoji', type: 'string/text' },
-  { key: 'beschreibung_kategorie', label: 'Beschreibung der Kategorie', type: 'string/textarea' },
-];
 const RESSOURCENLINKS_FIELDS = [
+  { key: 'ressource_datei_url', label: 'URL zur Ressource-Datei', type: 'string/url' },
+  { key: 'ressource_datei', label: 'Datei zur Ressource hochladen', type: 'file' },
+  { key: 'ressource_kategorie', label: 'Kategorie auswählen', type: 'applookup/select', targetEntity: 'kategorien', targetAppId: 'KATEGORIEN', displayField: 'kategoriename' },
   { key: 'ressource_titel', label: 'Titel der Ressource', type: 'string/text' },
   { key: 'ressourcentyp', label: 'Ressourcentyp', type: 'lookup/select', options: [{ key: 'artikel', label: '📄 Artikel' }, { key: 'video', label: '🎥 Video' }, { key: 'buch', label: '📘 Buch' }, { key: 'website', label: '🌐 Website' }, { key: 'paper', label: '📑 Paper / Studie' }, { key: 'kurs', label: '🎓 Online-Kurs' }, { key: 'podcast', label: '🎙️ Podcast' }] },
   { key: 'ressource_url', label: 'URL / Link', type: 'string/url' },
@@ -42,10 +38,19 @@ const RESSOURCENLINKS_FIELDS = [
   { key: 'kostenlos', label: 'Kostenlos verfügbar', type: 'bool' },
   { key: 'beschreibung_ressource', label: 'Kurzbeschreibung der Ressource', type: 'string/textarea' },
 ];
+const KATEGORIEN_FIELDS = [
+  { key: 'kategorie_datei', label: 'Datei zur Kategorie hochladen', type: 'file' },
+  { key: 'kategoriename', label: 'Kategoriename', type: 'string/text' },
+  { key: 'themenbereich', label: 'Themenbereich', type: 'lookup/select', options: [{ key: 'grundlagen', label: 'Grundlagen & Theorie' }, { key: 'methoden', label: 'Methoden & Algorithmen' }, { key: 'anwendungen', label: 'Anwendungsgebiete' }, { key: 'ethik', label: 'Ethik & Gesellschaft' }, { key: 'infrastruktur', label: 'Infrastruktur & Tools' }, { key: 'daten', label: 'Daten & Datenverarbeitung' }, { key: 'uebersichten', label: 'Übersichten' }, { key: 'empfehlungen', label: 'Empfehlungen' }, { key: 'presse_artikel', label: 'Presse Artikel' }] },
+  { key: 'farbe', label: 'Farbe (zur visuellen Kennzeichnung)', type: 'lookup/radio', options: [{ key: 'blau', label: '🔵 Blau' }, { key: 'gruen', label: '🟢 Grün' }, { key: 'orange', label: '🟠 Orange' }, { key: 'rot', label: '🔴 Rot' }, { key: 'lila', label: '🟣 Lila' }, { key: 'tuerkis', label: '🩵 Türkis' }, { key: 'gelb', label: '🟡 Gelb' }, { key: 'flamingo', label: '⚪️ Grau' }, { key: 'braun', label: '🟤 Braun' }] },
+  { key: 'icon_emoji', label: 'Icon / Emoji', type: 'string/text' },
+  { key: 'beschreibung_kategorie', label: 'Beschreibung der Kategorie', type: 'string/textarea' },
+  { key: 'kategorie_datei_url', label: 'URL zur Kategorie-Datei', type: 'string/url' },
+];
 
 const ENTITY_TABS = [
+  { key: 'ressourcen_links', label: 'Ressourcen & Links', pascal: 'RessourcenLinks' },
   { key: 'kategorien', label: 'Kategorien', pascal: 'Kategorien' },
-  { key: 'ressourcen_&_links', label: 'Ressourcen & Links', pascal: 'RessourcenLinks' },
 ] as const;
 
 type EntityKey = typeof ENTITY_TABS[number]['key'];
@@ -54,14 +59,14 @@ export default function AdminPage() {
   const data = useDashboardData();
   const { loading, error, fetchAll } = data;
 
-  const [activeTab, setActiveTab] = useState<EntityKey>('kategorien');
+  const [activeTab, setActiveTab] = useState<EntityKey>('ressourcen_links');
   const [selectedIds, setSelectedIds] = useState<Record<EntityKey, Set<string>>>(() => ({
+    'ressourcen_links': new Set(),
     'kategorien': new Set(),
-    'ressourcen_&_links': new Set(),
   }));
   const [filters, setFilters] = useState<Record<EntityKey, Record<string, string>>>(() => ({
+    'ressourcen_links': {},
     'kategorien': {},
-    'ressourcen_&_links': {},
   }));
   const [showFilters, setShowFilters] = useState(false);
   const [dialogState, setDialogState] = useState<{ entity: EntityKey; record: any } | null>(null);
@@ -76,8 +81,8 @@ export default function AdminPage() {
 
   const getRecords = useCallback((entity: EntityKey) => {
     switch (entity) {
+      case 'ressourcen_links': return (data as any).ressourcenLinks as RessourcenLinks[] ?? [];
       case 'kategorien': return (data as any).kategorien as Kategorien[] ?? [];
-      case 'ressourcen_&_links': return (data as any).ressourcenLinks as RessourcenLinks[] ?? [];
       default: return [];
     }
   }, [data]);
@@ -85,6 +90,9 @@ export default function AdminPage() {
   const getLookupLists = useCallback((entity: EntityKey) => {
     const lists: Record<string, any[]> = {};
     switch (entity) {
+      case 'ressourcen_links':
+        lists.kategorienList = (data as any).kategorien ?? [];
+        break;
     }
     return lists;
   }, [data]);
@@ -95,13 +103,17 @@ export default function AdminPage() {
     if (!id) return '—';
     const lists = getLookupLists(entity);
     void fieldKey; // ensure used for noUnusedParameters
+    if (entity === 'ressourcen_links' && fieldKey === 'ressource_kategorie') {
+      const match = (lists.kategorienList ?? []).find((r: any) => r.record_id === id);
+      return match?.fields.kategoriename ?? '—';
+    }
     return String(url);
   }, [getLookupLists]);
 
   const getFieldMeta = useCallback((entity: EntityKey) => {
     switch (entity) {
+      case 'ressourcen_links': return RESSOURCENLINKS_FIELDS;
       case 'kategorien': return KATEGORIEN_FIELDS;
-      case 'ressourcen_&_links': return RESSOURCENLINKS_FIELDS;
       default: return [];
     }
   }, []);
@@ -196,15 +208,15 @@ export default function AdminPage() {
 
   const getServiceMethods = useCallback((entity: EntityKey) => {
     switch (entity) {
+      case 'ressourcen_links': return {
+        create: (fields: any) => LivingAppsService.createRessourcenLink(fields),
+        update: (id: string, fields: any) => LivingAppsService.updateRessourcenLink(id, fields),
+        remove: (id: string) => LivingAppsService.deleteRessourcenLink(id),
+      };
       case 'kategorien': return {
         create: (fields: any) => LivingAppsService.createKategorienEntry(fields),
         update: (id: string, fields: any) => LivingAppsService.updateKategorienEntry(id, fields),
         remove: (id: string) => LivingAppsService.deleteKategorienEntry(id),
-      };
-      case 'ressourcen_&_links': return {
-        create: (fields: any) => LivingAppsService.createRessourcenLink(fields),
-        update: (id: string, fields: any) => LivingAppsService.updateRessourcenLink(id, fields),
-        remove: (id: string) => LivingAppsService.deleteRessourcenLink(id),
       };
       default: return null;
     }
@@ -533,6 +545,17 @@ export default function AdminPage() {
         </Table>
       </div>
 
+      {(createEntity === 'ressourcen_links' || dialogState?.entity === 'ressourcen_links') && (
+        <RessourcenLinksDialog
+          open={createEntity === 'ressourcen_links' || dialogState?.entity === 'ressourcen_links'}
+          onClose={() => { setCreateEntity(null); setDialogState(null); }}
+          onSubmit={dialogState?.entity === 'ressourcen_links' ? handleUpdate : (fields: any) => handleCreate('ressourcen_links', fields)}
+          defaultValues={dialogState?.entity === 'ressourcen_links' ? dialogState.record?.fields : undefined}
+          kategorienList={(data as any).kategorien ?? []}
+          enablePhotoScan={AI_PHOTO_SCAN['RessourcenLinks']}
+          enablePhotoLocation={AI_PHOTO_LOCATION['RessourcenLinks']}
+        />
+      )}
       {(createEntity === 'kategorien' || dialogState?.entity === 'kategorien') && (
         <KategorienDialog
           open={createEntity === 'kategorien' || dialogState?.entity === 'kategorien'}
@@ -543,14 +566,13 @@ export default function AdminPage() {
           enablePhotoLocation={AI_PHOTO_LOCATION['Kategorien']}
         />
       )}
-      {(createEntity === 'ressourcen_&_links' || dialogState?.entity === 'ressourcen_&_links') && (
-        <RessourcenLinksDialog
-          open={createEntity === 'ressourcen_&_links' || dialogState?.entity === 'ressourcen_&_links'}
-          onClose={() => { setCreateEntity(null); setDialogState(null); }}
-          onSubmit={dialogState?.entity === 'ressourcen_&_links' ? handleUpdate : (fields: any) => handleCreate('ressourcen_&_links', fields)}
-          defaultValues={dialogState?.entity === 'ressourcen_&_links' ? dialogState.record?.fields : undefined}
-          enablePhotoScan={AI_PHOTO_SCAN['RessourcenLinks']}
-          enablePhotoLocation={AI_PHOTO_LOCATION['RessourcenLinks']}
+      {viewState?.entity === 'ressourcen_links' && (
+        <RessourcenLinksViewDialog
+          open={viewState?.entity === 'ressourcen_links'}
+          onClose={() => setViewState(null)}
+          record={viewState?.record}
+          onEdit={(r: any) => { setViewState(null); setDialogState({ entity: 'ressourcen_links', record: r }); }}
+          kategorienList={(data as any).kategorien ?? []}
         />
       )}
       {viewState?.entity === 'kategorien' && (
@@ -559,14 +581,6 @@ export default function AdminPage() {
           onClose={() => setViewState(null)}
           record={viewState?.record}
           onEdit={(r: any) => { setViewState(null); setDialogState({ entity: 'kategorien', record: r }); }}
-        />
-      )}
-      {viewState?.entity === 'ressourcen_&_links' && (
-        <RessourcenLinksViewDialog
-          open={viewState?.entity === 'ressourcen_&_links'}
-          onClose={() => setViewState(null)}
-          record={viewState?.record}
-          onEdit={(r: any) => { setViewState(null); setDialogState({ entity: 'ressourcen_&_links', record: r }); }}
         />
       )}
 

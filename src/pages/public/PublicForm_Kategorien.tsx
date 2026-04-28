@@ -150,6 +150,9 @@ export default function PublicFormKategorien() {
                 <SelectItem value="ethik">Ethik & Gesellschaft</SelectItem>
                 <SelectItem value="infrastruktur">Infrastruktur & Tools</SelectItem>
                 <SelectItem value="daten">Daten & Datenverarbeitung</SelectItem>
+                <SelectItem value="uebersichten">Übersichten</SelectItem>
+                <SelectItem value="empfehlungen">Empfehlungen</SelectItem>
+                <SelectItem value="presse_artikel">Presse Artikel</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -169,6 +172,8 @@ export default function PublicFormKategorien() {
                 <SelectItem value="lila">🟣 Lila</SelectItem>
                 <SelectItem value="tuerkis">🩵 Türkis</SelectItem>
                 <SelectItem value="gelb">🟡 Gelb</SelectItem>
+                <SelectItem value="flamingo">⚪️ Grau</SelectItem>
+                <SelectItem value="braun">🟤 Braun</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -187,6 +192,14 @@ export default function PublicFormKategorien() {
               value={fields.beschreibung_kategorie ?? ''}
               onChange={e => setFields(f => ({ ...f, beschreibung_kategorie: e.target.value }))}
               rows={3}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="kategorie_datei_url">URL zur Kategorie-Datei</Label>
+            <Input
+              id="kategorie_datei_url"
+              value={fields.kategorie_datei_url ?? ''}
+              onChange={e => setFields(f => ({ ...f, kategorie_datei_url: e.target.value }))}
             />
           </div>
 

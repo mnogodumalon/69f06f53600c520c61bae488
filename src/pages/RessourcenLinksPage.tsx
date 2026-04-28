@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { LivingAppsService, extractRecordId, createRecordUrl } from '@/services/livingAppsService';
-import type { RessourcenLinks } from '@/types/app';
+import type { RessourcenLinks, Kategorien } from '@/types/app';
 import { APP_IDS } from '@/types/app';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,7 +9,7 @@ import {
   TableHeader, TableRow,
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { IconPencil, IconTrash, IconPlus, IconSearch, IconArrowsUpDown, IconArrowUp, IconArrowDown } from '@tabler/icons-react';
+import { IconPencil, IconTrash, IconPlus, IconSearch, IconArrowsUpDown, IconArrowUp, IconArrowDown, IconFileText } from '@tabler/icons-react';
 import { RessourcenLinksDialog } from '@/components/dialogs/RessourcenLinksDialog';
 import { RessourcenLinksViewDialog } from '@/components/dialogs/RessourcenLinksViewDialog';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -26,13 +26,19 @@ export default function RessourcenLinksPage() {
   const [viewingRecord, setViewingRecord] = useState<RessourcenLinks | null>(null);
   const [sortKey, setSortKey] = useState('');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [kategorienList, setKategorienList] = useState<Kategorien[]>([]);
 
   useEffect(() => { loadData(); }, []);
 
   async function loadData() {
     setLoading(true);
     try {
-      setRecords(await LivingAppsService.getRessourcenLinks());
+      const [mainData, kategorienData] = await Promise.all([
+        LivingAppsService.getRessourcenLinks(),
+        LivingAppsService.getKategorien(),
+      ]);
+      setRecords(mainData);
+      setKategorienList(kategorienData);
     } finally {
       setLoading(false);
     }
@@ -56,6 +62,12 @@ export default function RessourcenLinksPage() {
     await LivingAppsService.deleteRessourcenLink(deleteTarget.record_id);
     setRecords(prev => prev.filter(r => r.record_id !== deleteTarget.record_id));
     setDeleteTarget(null);
+  }
+
+  function getKategorienDisplayName(url?: unknown) {
+    if (!url) return '—';
+    const id = extractRecordId(url);
+    return kategorienList.find(r => r.record_id === id)?.fields.kategoriename ?? '—';
   }
 
   const filtered = records.filter(r => {
@@ -121,6 +133,24 @@ export default function RessourcenLinksPage() {
         <Table className="[&_tbody_td]:px-6 [&_tbody_td]:py-2 [&_tbody_td]:text-base [&_tbody_td]:font-medium [&_tbody_tr:first-child_td]:pt-6 [&_tbody_tr:last-child_td]:pb-10">
           <TableHeader className="bg-secondary">
             <TableRow className="border-b border-input">
+              <TableHead className="uppercase text-xs font-semibold text-secondary-foreground tracking-wider px-6 cursor-pointer select-none hover:text-foreground transition-colors" onClick={() => toggleSort('ressource_datei_url')}>
+                <span className="inline-flex items-center gap-1">
+                  URL zur Ressource-Datei
+                  {sortKey === 'ressource_datei_url' ? (sortDir === 'asc' ? <IconArrowUp size={14} /> : <IconArrowDown size={14} />) : <IconArrowsUpDown size={14} className="opacity-30" />}
+                </span>
+              </TableHead>
+              <TableHead className="uppercase text-xs font-semibold text-secondary-foreground tracking-wider px-6 cursor-pointer select-none hover:text-foreground transition-colors" onClick={() => toggleSort('ressource_datei')}>
+                <span className="inline-flex items-center gap-1">
+                  Datei zur Ressource hochladen
+                  {sortKey === 'ressource_datei' ? (sortDir === 'asc' ? <IconArrowUp size={14} /> : <IconArrowDown size={14} />) : <IconArrowsUpDown size={14} className="opacity-30" />}
+                </span>
+              </TableHead>
+              <TableHead className="uppercase text-xs font-semibold text-secondary-foreground tracking-wider px-6 cursor-pointer select-none hover:text-foreground transition-colors" onClick={() => toggleSort('ressource_kategorie')}>
+                <span className="inline-flex items-center gap-1">
+                  Kategorie auswählen
+                  {sortKey === 'ressource_kategorie' ? (sortDir === 'asc' ? <IconArrowUp size={14} /> : <IconArrowDown size={14} />) : <IconArrowsUpDown size={14} className="opacity-30" />}
+                </span>
+              </TableHead>
               <TableHead className="uppercase text-xs font-semibold text-secondary-foreground tracking-wider px-6 cursor-pointer select-none hover:text-foreground transition-colors" onClick={() => toggleSort('ressource_titel')}>
                 <span className="inline-flex items-center gap-1">
                   Titel der Ressource
@@ -175,6 +205,9 @@ export default function RessourcenLinksPage() {
           <TableBody>
             {sortRecords(filtered).map(record => (
               <TableRow key={record.record_id} className="hover:bg-muted/50 transition-colors cursor-pointer" onClick={(e) => { if ((e.target as HTMLElement).closest('button, [role="checkbox"]')) return; setViewingRecord(record); }}>
+                <TableCell>{record.fields.ressource_datei_url ?? '—'}</TableCell>
+                <TableCell>{record.fields.ressource_datei ? <div className="relative h-8 w-8 rounded bg-muted overflow-hidden"><div className="absolute inset-0 flex items-center justify-center"><IconFileText size={14} className="text-muted-foreground" /></div><img src={record.fields.ressource_datei} alt="" className="relative h-full w-full object-cover" onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} /></div> : '—'}</TableCell>
+                <TableCell><span className="inline-flex items-center bg-secondary border border-[#bfdbfe] text-[#2563eb] rounded-[10px] px-2 py-1 text-sm font-medium">{getKategorienDisplayName(record.fields.ressource_kategorie)}</span></TableCell>
                 <TableCell className="font-medium">{record.fields.ressource_titel ?? '—'}</TableCell>
                 <TableCell><span className="inline-flex items-center bg-secondary border border-[#bfdbfe] text-[#2563eb] rounded-[10px] px-2 py-1 text-sm font-medium">{record.fields.ressourcentyp?.label ?? '—'}</span></TableCell>
                 <TableCell>{record.fields.ressource_url ?? '—'}</TableCell>
@@ -197,7 +230,7 @@ export default function RessourcenLinksPage() {
             ))}
             {filtered.length === 0 && (
               <TableRow>
-                <TableCell colSpan={9} className="text-center py-16 text-muted-foreground">
+                <TableCell colSpan={12} className="text-center py-16 text-muted-foreground">
                   {search ? 'Keine Ergebnisse gefunden.' : 'Noch keine Ressourcen & Links. Jetzt hinzufügen!'}
                 </TableCell>
               </TableRow>
@@ -211,6 +244,7 @@ export default function RessourcenLinksPage() {
         onClose={() => { setDialogOpen(false); setEditingRecord(null); }}
         onSubmit={editingRecord ? handleUpdate : handleCreate}
         defaultValues={editingRecord?.fields}
+        kategorienList={kategorienList}
         enablePhotoScan={AI_PHOTO_SCAN['RessourcenLinks']}
         enablePhotoLocation={AI_PHOTO_LOCATION['RessourcenLinks']}
       />
@@ -228,6 +262,7 @@ export default function RessourcenLinksPage() {
         onClose={() => setViewingRecord(null)}
         record={viewingRecord}
         onEdit={(r) => { setViewingRecord(null); setEditingRecord(r); }}
+        kategorienList={kategorienList}
       />
     </PageShell>
   );

@@ -129,6 +129,14 @@ export default function PublicFormRessourcenLinks() {
 
         <form onSubmit={handleSubmit} className="space-y-5 bg-card rounded-xl border border-border p-6 shadow-md">
           <div className="space-y-2">
+            <Label htmlFor="ressource_datei_url">URL zur Ressource-Datei</Label>
+            <Input
+              id="ressource_datei_url"
+              value={fields.ressource_datei_url ?? ''}
+              onChange={e => setFields(f => ({ ...f, ressource_datei_url: e.target.value }))}
+            />
+          </div>
+          <div className="space-y-2">
             <Label htmlFor="ressource_titel">Titel der Ressource</Label>
             <Input
               id="ressource_titel"

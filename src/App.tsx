@@ -6,12 +6,11 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { ErrorBusProvider } from '@/components/ErrorBus';
 import { Layout } from '@/components/Layout';
 import DashboardOverview from '@/pages/DashboardOverview';
-import { WorkflowPlaceholders } from '@/components/WorkflowPlaceholders';
 import AdminPage from '@/pages/AdminPage';
-import KategorienPage from '@/pages/KategorienPage';
 import RessourcenLinksPage from '@/pages/RessourcenLinksPage';
-import PublicFormKategorien from '@/pages/public/PublicForm_Kategorien';
+import KategorienPage from '@/pages/KategorienPage';
 import PublicFormRessourcenLinks from '@/pages/public/PublicForm_RessourcenLinks';
+import PublicFormKategorien from '@/pages/public/PublicForm_Kategorien';
 // <public:imports>
 // </public:imports>
 // <custom:imports>
@@ -24,14 +23,14 @@ export default function App() {
         <HashRouter>
           <ActionsProvider>
             <Routes>
-              <Route path="public/69f06f3e3a813fc677f868d1" element={<PublicFormKategorien />} />
               <Route path="public/69f06f42d4cb624f8b27035e" element={<PublicFormRessourcenLinks />} />
+              <Route path="public/69f06f3e3a813fc677f868d1" element={<PublicFormKategorien />} />
               {/* <public:routes> */}
               {/* </public:routes> */}
               <Route element={<Layout />}>
-                <Route index element={<><div className="mb-8"><WorkflowPlaceholders /></div><DashboardOverview /></>} />
+                <Route index element={<DashboardOverview />} />
+                <Route path="ressourcen-links" element={<RessourcenLinksPage />} />
                 <Route path="kategorien" element={<KategorienPage />} />
-                <Route path="ressourcen-&-links" element={<RessourcenLinksPage />} />
                 <Route path="admin" element={<AdminPage />} />
                 {/* <custom:routes> */}
                 {/* </custom:routes> */}

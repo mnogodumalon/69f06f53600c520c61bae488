@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import type { RessourcenLinks } from '@/types/app';
+import type { RessourcenLinks, Kategorien } from '@/types/app';
 import { APP_IDS } from '@/types/app';
-import { extractRecordId, createRecordUrl, cleanFieldsForApi, getUserProfile } from '@/services/livingAppsService';
+import { extractRecordId, createRecordUrl, cleanFieldsForApi, uploadFile, getUserProfile } from '@/services/livingAppsService';
 import {
   Dialog, DialogContent, DialogHeader,
   DialogTitle, DialogFooter,
@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { IconArrowBigDownLinesFilled, IconCamera, IconCircleCheck, IconClipboard, IconFileText, IconLoader2, IconPhotoPlus, IconSparkles, IconUpload, IconX } from '@tabler/icons-react';
-import { fileToDataUri, extractFromInput, extractPhotoMeta, reverseGeocode } from '@/lib/ai';
+import { fileToDataUri, extractFromInput, extractPhotoMeta, reverseGeocode, dataUriToBlob } from '@/lib/ai';
 import { lookupKey } from '@/lib/formatters';
 
 interface RessourcenLinksDialogProps {
@@ -24,11 +24,12 @@ interface RessourcenLinksDialogProps {
   onClose: () => void;
   onSubmit: (fields: RessourcenLinks['fields']) => Promise<void>;
   defaultValues?: RessourcenLinks['fields'];
+  kategorienList: Kategorien[];
   enablePhotoScan?: boolean;
   enablePhotoLocation?: boolean;
 }
 
-export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, enablePhotoScan = true, enablePhotoLocation = true }: RessourcenLinksDialogProps) {
+export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, kategorienList, enablePhotoScan = true, enablePhotoLocation = true }: RessourcenLinksDialogProps) {
   const [fields, setFields] = useState<Partial<RessourcenLinks['fields']>>({});
   const [saving, setSaving] = useState(false);
   const [scanning, setScanning] = useState(false);
@@ -74,7 +75,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
     e.preventDefault();
     setSaving(true);
     try {
-      const clean = cleanFieldsForApi({ ...fields }, 'ressourcen_&_links');
+      const clean = cleanFieldsForApi({ ...fields }, 'ressourcen_links');
       await onSubmit(clean as RessourcenLinks['fields']);
       onClose();
     } finally {
@@ -109,6 +110,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
       if (parts.length) {
         contextParts.push(`<photo-metadata>\nThe following metadata was extracted from the photo\'s EXIF data:\n${parts.join('\n')}\n</photo-metadata>`);
       }
+      contextParts.push(`<available-records field="ressource_kategorie" entity="Kategorien">\n${JSON.stringify(kategorienList.map(r => ({ record_id: r.record_id, ...r.fields })), null, 2)}\n</available-records>`);
       if (usePersonalInfo) {
         try {
           const profile = await getUserProfile();
@@ -118,7 +120,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
         }
       }
       const photoContext = contextParts.length ? contextParts.join('\n') : undefined;
-      const schema = `{\n  "ressource_titel": string | null, // Titel der Ressource\n  "ressourcentyp": LookupValue | null, // Ressourcentyp (select one key: "artikel" | "video" | "buch" | "website" | "paper" | "kurs" | "podcast") mapping: artikel=📄 Artikel, video=🎥 Video, buch=📘 Buch, website=🌐 Website, paper=📑 Paper / Studie, kurs=🎓 Online-Kurs, podcast=🎙️ Podcast\n  "ressource_url": string | null, // URL / Link\n  "autor_quelle": string | null, // Autor / Quelle\n  "sprache": LookupValue | null, // Sprache (select one key: "deutsch" | "englisch" | "andere") mapping: deutsch=🇩🇪 Deutsch, englisch=🇬🇧 Englisch, andere=🌍 Andere\n  "bewertung": LookupValue | null, // Qualitätsbewertung (select one key: "grundlegend" | "empfehlenswert" | "hervorragend") mapping: grundlegend=⭐ Grundlegend – guter Einstieg, empfehlenswert=⭐⭐ Empfehlenswert – solide Vertiefung, hervorragend=⭐⭐⭐ Hervorragend – Pflichtlektüre\n  "kostenlos": boolean | null, // Kostenlos verfügbar\n  "beschreibung_ressource": string | null, // Kurzbeschreibung der Ressource\n}`;
+      const schema = `{\n  "ressource_datei_url": string | null, // URL zur Ressource-Datei\n  "ressource_kategorie": string | null, // Display name from Kategorien (see <available-records>)\n  "ressource_titel": string | null, // Titel der Ressource\n  "ressourcentyp": LookupValue | null, // Ressourcentyp (select one key: "artikel" | "video" | "buch" | "website" | "paper" | "kurs" | "podcast") mapping: artikel=📄 Artikel, video=🎥 Video, buch=📘 Buch, website=🌐 Website, paper=📑 Paper / Studie, kurs=🎓 Online-Kurs, podcast=🎙️ Podcast\n  "ressource_url": string | null, // URL / Link\n  "autor_quelle": string | null, // Autor / Quelle\n  "sprache": LookupValue | null, // Sprache (select one key: "deutsch" | "englisch" | "andere") mapping: deutsch=🇩🇪 Deutsch, englisch=🇬🇧 Englisch, andere=🌍 Andere\n  "bewertung": LookupValue | null, // Qualitätsbewertung (select one key: "grundlegend" | "empfehlenswert" | "hervorragend") mapping: grundlegend=⭐ Grundlegend – guter Einstieg, empfehlenswert=⭐⭐ Empfehlenswert – solide Vertiefung, hervorragend=⭐⭐⭐ Hervorragend – Pflichtlektüre\n  "kostenlos": boolean | null, // Kostenlos verfügbar\n  "beschreibung_ressource": string | null, // Kurzbeschreibung der Ressource\n}`;
       const raw = await extractFromInput<Record<string, unknown>>(schema, {
         dataUri: uri,
         userText: aiText.trim() || undefined,
@@ -131,11 +133,28 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
           const n = name.toLowerCase().trim();
           return candidates.some(c => c.toLowerCase().includes(n) || n.includes(c.toLowerCase()));
         }
+        const applookupKeys = new Set<string>(["ressource_kategorie"]);
         for (const [k, v] of Object.entries(raw)) {
+          if (applookupKeys.has(k)) continue;
           if (v != null) merged[k] = v;
+        }
+        const ressource_kategorieName = raw['ressource_kategorie'] as string | null;
+        if (ressource_kategorieName) {
+          const ressource_kategorieMatch = kategorienList.find(r => matchName(ressource_kategorieName!, [String(r.fields.kategoriename ?? '')]));
+          if (ressource_kategorieMatch) merged['ressource_kategorie'] = createRecordUrl(APP_IDS.KATEGORIEN, ressource_kategorieMatch.record_id);
         }
         return merged as Partial<RessourcenLinks['fields']>;
       });
+      // Upload scanned file to file fields
+      if (file && (file.type.startsWith('image/') || file.type === 'application/pdf')) {
+        try {
+          const blob = dataUriToBlob(uri!);
+          const fileUrl = await uploadFile(blob, file.name);
+          setFields(prev => ({ ...prev, ressource_datei: fileUrl }));
+        } catch (uploadErr) {
+          console.error('File upload failed:', uploadErr);
+        }
+      }
       setAiText('');
       setScanSuccess(true);
       setTimeout(() => setScanSuccess(false), 3000);
@@ -364,6 +383,99 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="ressource_datei_url">URL zur Ressource-Datei</Label>
+            <Input
+              id="ressource_datei_url"
+              value={fields.ressource_datei_url ?? ''}
+              onChange={e => setFields(f => ({ ...f, ressource_datei_url: e.target.value }))}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="ressource_datei">Datei zur Ressource hochladen</Label>
+            {fields.ressource_datei ? (
+              <div className="flex items-center gap-3 rounded-lg border p-2">
+                <div className="relative h-14 w-14 shrink-0 rounded-md bg-muted overflow-hidden">
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <IconFileText size={20} className="text-muted-foreground" />
+                  </div>
+                  <img
+                    src={fields.ressource_datei}
+                    alt=""
+                    className="relative h-full w-full object-cover"
+                    onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                  />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm truncate text-foreground">{fields.ressource_datei.split("/").pop()}</p>
+                  <div className="flex gap-2 mt-1">
+                    <label
+                      className="text-xs text-primary hover:underline cursor-pointer"
+                    >
+                      Ändern
+                      <input
+                        type="file"
+                        accept="image/*,.pdf"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          try {
+                            const fileUrl = await uploadFile(file, file.name);
+                            setFields(f => ({ ...f, ressource_datei: fileUrl }));
+                          } catch (err) { console.error('Upload failed:', err); }
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="text-xs text-muted-foreground hover:text-destructive"
+                      onClick={() => setFields(f => ({ ...f, ressource_datei: undefined }))}
+                    >
+                      Entfernen
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <label
+                className="flex flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-muted-foreground/25 p-4 cursor-pointer hover:border-primary/50 hover:bg-muted/50 transition-colors"
+              >
+                <IconUpload size={20} className="text-muted-foreground" />
+                <span className="text-sm text-muted-foreground">Datei hochladen</span>
+                <input
+                  type="file"
+                  accept="image/*,.pdf"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    try {
+                      const fileUrl = await uploadFile(file, file.name);
+                      setFields(f => ({ ...f, ressource_datei: fileUrl }));
+                    } catch (err) { console.error('Upload failed:', err); }
+                  }}
+                />
+              </label>
+            )}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="ressource_kategorie">Kategorie auswählen</Label>
+            <Select
+              value={extractRecordId(fields.ressource_kategorie) ?? 'none'}
+              onValueChange={v => setFields(f => ({ ...f, ressource_kategorie: v === 'none' ? undefined : createRecordUrl(APP_IDS.KATEGORIEN, v) }))}
+            >
+              <SelectTrigger id="ressource_kategorie"><SelectValue placeholder="Auswählen..." /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">—</SelectItem>
+                {kategorienList.map(r => (
+                  <SelectItem key={r.record_id} value={r.record_id}>
+                    {r.fields.kategoriename ?? r.record_id}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <div className="space-y-2">
             <Label htmlFor="ressource_titel">Titel der Ressource</Label>
             <Input

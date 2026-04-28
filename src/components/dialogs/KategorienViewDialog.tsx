@@ -6,7 +6,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { IconPencil } from '@tabler/icons-react';
+import { IconPencil, IconFileText } from '@tabler/icons-react';
 
 interface KategorienViewDialogProps {
   open: boolean;
@@ -33,6 +33,14 @@ export function KategorienViewDialog({ open, onClose, record, onEdit }: Kategori
 
         <div className="space-y-4">
           <div className="space-y-1">
+            <Label className="text-xs text-muted-foreground">Datei zur Kategorie hochladen</Label>
+            {record.fields.kategorie_datei ? (
+              <div className="relative w-full rounded-lg bg-muted overflow-hidden border">
+                <img src={record.fields.kategorie_datei} alt="" className="w-full h-auto object-contain" />
+              </div>
+            ) : <p className="text-sm text-muted-foreground">—</p>}
+          </div>
+          <div className="space-y-1">
             <Label className="text-xs text-muted-foreground">Kategoriename</Label>
             <p className="text-sm">{record.fields.kategoriename ?? '—'}</p>
           </div>
@@ -51,6 +59,10 @@ export function KategorienViewDialog({ open, onClose, record, onEdit }: Kategori
           <div className="space-y-1">
             <Label className="text-xs text-muted-foreground">Beschreibung der Kategorie</Label>
             <p className="text-sm whitespace-pre-wrap">{record.fields.beschreibung_kategorie ?? '—'}</p>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs text-muted-foreground">URL zur Kategorie-Datei</Label>
+            <p className="text-sm">{record.fields.kategorie_datei_url ?? '—'}</p>
           </div>
         </div>
       </DialogContent>
