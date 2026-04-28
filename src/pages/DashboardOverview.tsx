@@ -1,6 +1,6 @@
 import { useDashboardData } from '@/hooks/useDashboardData';
 import type { Kategorien, RessourcenLinks } from '@/types/app';
-import { LivingAppsService } from '@/services/livingAppsService';
+import { LivingAppsService, extractRecordId } from '@/services/livingAppsService';
 import { AI_PHOTO_SCAN } from '@/config/ai-features';
 import { useState, useMemo } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -79,7 +79,12 @@ export default function DashboardOverview() {
   }, [kategorien, searchQuery]);
 
   const filteredRessourcen = useMemo(() => {
-    const base = selectedKategorie ? ressourcenLinks : ressourcenLinks;
+    let base = ressourcenLinks;
+    if (selectedKategorie) {
+      base = ressourcenLinks.filter(r =>
+        extractRecordId(r.fields.ressource_kategorie) === selectedKategorie.record_id
+      );
+    }
     const q = ressourceSearch.toLowerCase();
     if (!q) return base;
     return base.filter(r =>
@@ -88,6 +93,15 @@ export default function DashboardOverview() {
       r.fields.beschreibung_ressource?.toLowerCase().includes(q)
     );
   }, [ressourcenLinks, selectedKategorie, ressourceSearch]);
+
+  const ressourcenCountByKategorie = useMemo(() => {
+    const counts: Record<string, number> = {};
+    ressourcenLinks.forEach(r => {
+      const id = extractRecordId(r.fields.ressource_kategorie);
+      if (id) counts[id] = (counts[id] ?? 0) + 1;
+    });
+    return counts;
+  }, [ressourcenLinks]);
 
   const ressourcenByType = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -208,8 +222,7 @@ export default function DashboardOverview() {
                 const colorClass = FARBE_CLASSES[farbe] ?? FARBE_CLASSES.blau;
                 const dotClass = FARBE_DOT[farbe] ?? FARBE_DOT.blau;
                 const isSelected = selectedKategorie?.record_id === kat.record_id;
-                const resCount = ressourcenLinks.length;
-                void resCount; // suppress unused
+                const resCount = ressourcenCountByKategorie[kat.record_id] ?? 0;
 
                 return (
                   <div
@@ -227,6 +240,11 @@ export default function DashboardOverview() {
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-medium text-sm truncate">{kat.fields.kategoriename || '—'}</span>
                           <span className={`w-2 h-2 rounded-full shrink-0 ${dotClass}`} />
+                          {resCount > 0 && (
+                            <span className={`text-xs px-1.5 py-0.5 rounded-md font-medium shrink-0 ${
+                              isSelected ? 'bg-background/30 text-current' : 'bg-muted text-muted-foreground'
+                            }`}>{resCount}</span>
+                          )}
                         </div>
                         {kat.fields.themenbereich && (
                           <p className="text-xs text-muted-foreground truncate mt-0.5">{kat.fields.themenbereich.label}</p>
