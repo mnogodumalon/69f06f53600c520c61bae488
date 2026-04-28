@@ -1,0 +1,2 @@
+- Kategorien (kategorien): kategoriename[string/text], themenbereich[lookup/select], farbe[lookup/radio], icon_emoji[string/text], beschreibung_kategorie[string/textarea]
+- Ressourcen & Links (ressourcen_&_links): ressource_titel[string/text], ressourcentyp[lookup/select], ressource_url[string/url], autor_quelle[string/text], sprache[lookup/radio], bewertung[lookup/radio], kostenlos[bool], beschreibung_ressource[string/textarea]
