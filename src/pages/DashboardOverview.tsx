@@ -70,24 +70,30 @@ export default function DashboardOverview() {
   const [deleteRessource, setDeleteRessource] = useState<RessourcenLinks | null>(null);
 
   const filteredKategorien = useMemo(() => {
-    if (!searchQuery.trim()) return kategorien;
-    const q = searchQuery.toLowerCase();
-    return kategorien.filter(k =>
-      k.fields.kategoriename?.toLowerCase().includes(q) ||
-      k.fields.themenbereich?.label?.toLowerCase().includes(q)
+    const base = searchQuery.trim()
+      ? kategorien.filter(k =>
+          k.fields.kategoriename?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          k.fields.themenbereich?.label?.toLowerCase().includes(searchQuery.toLowerCase())
+        )
+      : kategorien;
+    return [...base].sort((a, b) =>
+      (a.fields.kategoriename ?? '').localeCompare(b.fields.kategoriename ?? '', 'de')
     );
   }, [kategorien, searchQuery]);
 
   const filteredRessourcen = useMemo(() => {
-    const base = selectedKategorie ? ressourcenLinks : ressourcenLinks;
     const q = ressourceSearch.toLowerCase();
-    if (!q) return base;
-    return base.filter(r =>
-      r.fields.ressource_titel?.toLowerCase().includes(q) ||
-      r.fields.autor_quelle?.toLowerCase().includes(q) ||
-      r.fields.beschreibung_ressource?.toLowerCase().includes(q)
+    const base = q
+      ? ressourcenLinks.filter(r =>
+          r.fields.ressource_titel?.toLowerCase().includes(q) ||
+          r.fields.autor_quelle?.toLowerCase().includes(q) ||
+          r.fields.beschreibung_ressource?.toLowerCase().includes(q)
+        )
+      : ressourcenLinks;
+    return [...base].sort((a, b) =>
+      (a.fields.ressource_titel ?? '').localeCompare(b.fields.ressource_titel ?? '', 'de')
     );
-  }, [ressourcenLinks, selectedKategorie, ressourceSearch]);
+  }, [ressourcenLinks, ressourceSearch]);
 
   const ressourcenByType = useMemo(() => {
     const counts: Record<string, number> = {};
