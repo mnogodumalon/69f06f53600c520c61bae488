@@ -12,16 +12,19 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { KategorienDialog } from '@/components/dialogs/KategorienDialog';
 import { RessourcenLinksDialog } from '@/components/dialogs/RessourcenLinksDialog';
 import {
+  Select, SelectContent, SelectItem,
+  SelectTrigger, SelectValue,
+} from '@/components/ui/select';
+import {
   IconAlertCircle, IconTool, IconRefresh, IconCheck,
   IconPlus, IconPencil, IconTrash, IconSearch,
   IconExternalLink, IconBook, IconCategory, IconX,
-  IconStar, IconStarFilled,
+  IconStar, IconStarFilled, IconTag,
 } from '@tabler/icons-react';
 
 const APPGROUP_ID = '69f06f53600c520c61bae488';
 const REPAIR_ENDPOINT = '/claude/build/repair';
 
-// Color mapping for Kategorien farbe field
 const FARBE_CLASSES: Record<string, string> = {
   blau: 'bg-blue-500/10 border-blue-500/30 text-blue-700',
   gruen: 'bg-green-500/10 border-green-500/30 text-green-700',
@@ -59,15 +62,43 @@ export default function DashboardOverview() {
   const [searchQuery, setSearchQuery] = useState('');
   const [ressourceSearch, setRessourceSearch] = useState('');
 
-  // Kategorie dialog state
   const [kategorieDialogOpen, setKategorieDialogOpen] = useState(false);
   const [editKategorie, setEditKategorie] = useState<Kategorien | null>(null);
   const [deleteKategorie, setDeleteKategorie] = useState<Kategorien | null>(null);
 
-  // Ressource dialog state
   const [ressourceDialogOpen, setRessourceDialogOpen] = useState(false);
   const [editRessource, setEditRessource] = useState<RessourcenLinks | null>(null);
   const [deleteRessource, setDeleteRessource] = useState<RessourcenLinks | null>(null);
+
+  // Kategorie-Zuordnungen: resource_id → kategorie_id (in localStorage)
+  const [categoryAssignments, setCategoryAssignments] = useState<Record<string, string>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('resource-category-map') ?? '{}');
+    } catch {
+      return {};
+    }
+  });
+
+  const assignCategory = (resourceId: string, kategorieId: string | null) => {
+    setCategoryAssignments(prev => {
+      const next = { ...prev };
+      if (kategorieId === null) {
+        delete next[resourceId];
+      } else {
+        next[resourceId] = kategorieId;
+      }
+      try { localStorage.setItem('resource-category-map', JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
+
+  const categoryResourceCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    Object.values(categoryAssignments).forEach(katId => {
+      counts[katId] = (counts[katId] ?? 0) + 1;
+    });
+    return counts;
+  }, [categoryAssignments]);
 
   const filteredKategorien = useMemo(() => {
     const base = searchQuery.trim()
@@ -83,26 +114,29 @@ export default function DashboardOverview() {
 
   const filteredRessourcen = useMemo(() => {
     const q = ressourceSearch.toLowerCase();
-    const base = q
+    let base = q
       ? ressourcenLinks.filter(r =>
           r.fields.ressource_titel?.toLowerCase().includes(q) ||
           r.fields.autor_quelle?.toLowerCase().includes(q) ||
           r.fields.beschreibung_ressource?.toLowerCase().includes(q)
         )
       : ressourcenLinks;
+    if (selectedKategorie) {
+      base = base.filter(r => categoryAssignments[r.record_id] === selectedKategorie.record_id);
+    }
     return [...base].sort((a, b) =>
       (a.fields.ressource_titel ?? '').localeCompare(b.fields.ressource_titel ?? '', 'de')
     );
-  }, [ressourcenLinks, ressourceSearch]);
+  }, [ressourcenLinks, ressourceSearch, selectedKategorie, categoryAssignments]);
 
   const ressourcenByType = useMemo(() => {
     const counts: Record<string, number> = {};
-    ressourcenLinks.forEach(r => {
+    filteredRessourcen.forEach(r => {
       const key = r.fields.ressourcentyp?.key ?? 'andere';
       counts[key] = (counts[key] ?? 0) + 1;
     });
     return counts;
-  }, [ressourcenLinks]);
+  }, [filteredRessourcen]);
 
   const kostenlosCount = useMemo(() =>
     ressourcenLinks.filter(r => r.fields.kostenlos === true).length,
@@ -214,8 +248,7 @@ export default function DashboardOverview() {
                 const colorClass = FARBE_CLASSES[farbe] ?? FARBE_CLASSES.blau;
                 const dotClass = FARBE_DOT[farbe] ?? FARBE_DOT.blau;
                 const isSelected = selectedKategorie?.record_id === kat.record_id;
-                const resCount = ressourcenLinks.length;
-                void resCount; // suppress unused
+                const count = categoryResourceCounts[kat.record_id] ?? 0;
 
                 return (
                   <div
@@ -238,21 +271,28 @@ export default function DashboardOverview() {
                           <p className="text-xs text-muted-foreground truncate mt-0.5">{kat.fields.themenbereich.label}</p>
                         )}
                       </div>
-                      <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
-                        <button
-                          className="p-1 rounded-lg hover:bg-background/60 text-muted-foreground hover:text-foreground transition-colors"
-                          onClick={() => { setEditKategorie(kat); setKategorieDialogOpen(true); }}
-                          title="Bearbeiten"
-                        >
-                          <IconPencil size={13} />
-                        </button>
-                        <button
-                          className="p-1 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
-                          onClick={() => setDeleteKategorie(kat)}
-                          title="Löschen"
-                        >
-                          <IconTrash size={13} />
-                        </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className={`text-xs px-1.5 py-0.5 rounded-md font-medium ${
+                          isSelected ? 'bg-background/30 text-current' : 'bg-muted text-muted-foreground'
+                        }`}>
+                          {count}
+                        </span>
+                        <div className="flex items-center gap-0.5" onClick={e => e.stopPropagation()}>
+                          <button
+                            className="p-1 rounded-lg hover:bg-background/60 text-muted-foreground hover:text-foreground transition-colors"
+                            onClick={() => { setEditKategorie(kat); setKategorieDialogOpen(true); }}
+                            title="Bearbeiten"
+                          >
+                            <IconPencil size={13} />
+                          </button>
+                          <button
+                            className="p-1 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
+                            onClick={() => setDeleteKategorie(kat)}
+                            title="Löschen"
+                          >
+                            <IconTrash size={13} />
+                          </button>
+                        </div>
                       </div>
                     </div>
                     {kat.fields.beschreibung_kategorie && (
@@ -347,6 +387,10 @@ export default function DashboardOverview() {
             ) : (
               filteredRessourcen.map(res => {
                 const stars = BEWERTUNG_STARS[res.fields.bewertung?.key ?? ''] ?? 0;
+                const assignedKatId = categoryAssignments[res.record_id];
+                const assignedKat = assignedKatId ? kategorien.find(k => k.record_id === assignedKatId) : null;
+                const assignedFarbe = assignedKat?.fields.farbe?.key ?? 'blau';
+
                 return (
                   <div key={res.record_id} className="bg-card border border-border rounded-xl p-3 hover:border-primary/30 hover:bg-accent/20 transition-all">
                     <div className="flex items-start gap-3 min-w-0">
@@ -378,6 +422,32 @@ export default function DashboardOverview() {
                         {res.fields.beschreibung_ressource && (
                           <p className="text-xs text-muted-foreground line-clamp-2">{res.fields.beschreibung_ressource}</p>
                         )}
+
+                        {/* Kategorie-Zuordnung */}
+                        <div className="flex items-center gap-1.5 pt-1" onClick={e => e.stopPropagation()}>
+                          <IconTag size={11} className="text-muted-foreground shrink-0" />
+                          {assignedKat ? (
+                            <span className={`inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded-md border font-medium ${FARBE_CLASSES[assignedFarbe] ?? FARBE_CLASSES.blau}`}>
+                              {assignedKat.fields.icon_emoji} {assignedKat.fields.kategoriename}
+                            </span>
+                          ) : null}
+                          <Select
+                            value={assignedKatId ?? 'none'}
+                            onValueChange={v => assignCategory(res.record_id, v === 'none' ? null : v)}
+                          >
+                            <SelectTrigger className="h-5 text-xs border-dashed border-muted-foreground/40 bg-transparent px-1.5 shadow-none hover:border-primary/50 w-auto min-w-0">
+                              <SelectValue placeholder={assignedKat ? 'Ändern' : 'Kategorie zuweisen'} />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="none">— Keine Kategorie</SelectItem>
+                              {kategorien.map(kat => (
+                                <SelectItem key={kat.record_id} value={kat.record_id}>
+                                  {kat.fields.icon_emoji || '📁'} {kat.fields.kategoriename}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         {res.fields.ressource_url && (
