@@ -2,7 +2,7 @@ import { useDashboardData } from '@/hooks/useDashboardData';
 import type { Kategorien, RessourcenLinks } from '@/types/app';
 import { LivingAppsService, extractRecordId } from '@/services/livingAppsService';
 import { AI_PHOTO_SCAN } from '@/config/ai-features';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -53,6 +53,9 @@ export default function DashboardOverview() {
     kategorien, ressourcenLinks,
     loading, error, fetchAll,
   } = useDashboardData();
+
+  // Daten bei jedem Öffnen der Übersicht neu laden
+  useEffect(() => { fetchAll(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // All hooks BEFORE early returns
   const [selectedKategorie, setSelectedKategorie] = useState<Kategorien | null>(null);
