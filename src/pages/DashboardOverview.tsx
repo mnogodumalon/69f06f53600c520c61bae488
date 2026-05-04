@@ -15,7 +15,7 @@ import {
   IconAlertCircle, IconTool, IconRefresh, IconCheck,
   IconPlus, IconPencil, IconTrash, IconSearch,
   IconExternalLink, IconBook, IconCategory, IconX,
-  IconStar, IconStarFilled,
+  IconStarFilled, IconDownload, IconFile, IconPaperclip,
 } from '@tabler/icons-react';
 
 const APPGROUP_ID = '69f06f53600c520c61bae488';
@@ -56,6 +56,7 @@ export default function DashboardOverview() {
 
   // All hooks BEFORE early returns
   const [selectedKategorie, setSelectedKategorie] = useState<Kategorien | null>(null);
+  const [selectedRessource, setSelectedRessource] = useState<RessourcenLinks | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [ressourceSearch, setRessourceSearch] = useState('');
 
@@ -116,9 +117,18 @@ export default function DashboardOverview() {
     return counts;
   }, [ressourcenLinks]);
 
-  const kostenlosCount = useMemo(() =>
-    ressourcenLinks.filter(r => r.fields.kostenlos === true).length,
-    [ressourcenLinks]
+  const bewertungCounts = useMemo(() => ({
+    grundlegend: ressourcenLinks.filter(r => r.fields.bewertung?.key === 'grundlegend').length,
+    empfehlenswert: ressourcenLinks.filter(r => r.fields.bewertung?.key === 'empfehlenswert').length,
+    hervorragend: ressourcenLinks.filter(r => r.fields.bewertung?.key === 'hervorragend').length,
+  }), [ressourcenLinks]);
+
+  // Keep detail panel in sync with fresh data after fetchAll
+  const detailRessource = useMemo(
+    () => selectedRessource
+      ? ressourcenLinks.find(r => r.record_id === selectedRessource.record_id) ?? null
+      : null,
+    [selectedRessource, ressourcenLinks]
   );
 
   if (loading) return <DashboardSkeleton />;
@@ -137,12 +147,13 @@ export default function DashboardOverview() {
     await LivingAppsService.deleteRessourcenLink(deleteRessource.record_id);
     fetchAll();
     setDeleteRessource(null);
+    if (selectedRessource?.record_id === deleteRessource.record_id) setSelectedRessource(null);
   };
 
   return (
     <div className="space-y-6">
       {/* KPI Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <StatCard
           title="Kategorien"
           value={String(kategorien.length)}
@@ -156,21 +167,27 @@ export default function DashboardOverview() {
           icon={<IconBook size={18} className="text-muted-foreground" />}
         />
         <StatCard
-          title="Kostenlos"
-          value={String(kostenlosCount)}
-          description="Frei verfügbar"
-          icon={<IconStarFilled size={18} className="text-muted-foreground" />}
+          title="1 Stern"
+          value={String(bewertungCounts.grundlegend)}
+          description="Grundlegend"
+          icon={<IconStarFilled size={18} className="text-amber-400" />}
         />
         <StatCard
-          title="Hervorragend"
-          value={String(ressourcenLinks.filter(r => r.fields.bewertung?.key === 'hervorragend').length)}
-          description="Pflichtlektüre"
-          icon={<IconStar size={18} className="text-muted-foreground" />}
+          title="2 Sterne"
+          value={String(bewertungCounts.empfehlenswert)}
+          description="Empfehlenswert"
+          icon={<IconStarFilled size={18} className="text-amber-500" />}
+        />
+        <StatCard
+          title="3 Sterne"
+          value={String(bewertungCounts.hervorragend)}
+          description="Hervorragend"
+          icon={<IconStarFilled size={18} className="text-amber-600" />}
         />
       </div>
 
-      {/* Main Layout: Kategorien + Ressourcen */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
+      {/* Main Layout: Kategorien + Ressourcen [+ Detail] */}
+      <div className={`grid grid-cols-1 gap-6 items-start ${detailRessource ? 'lg:grid-cols-7' : 'lg:grid-cols-5'}`}>
 
         {/* Kategorien Panel */}
         <div className="lg:col-span-2 space-y-3">
@@ -199,7 +216,7 @@ export default function DashboardOverview() {
 
           {/* "Alle" chip */}
           <button
-            onClick={() => setSelectedKategorie(null)}
+            onClick={() => { setSelectedKategorie(null); setSelectedRessource(null); }}
             className={`w-full text-left px-3 py-2.5 rounded-xl border text-sm transition-colors flex items-center gap-2 ${
               selectedKategorie === null
                 ? 'bg-primary text-primary-foreground border-primary font-medium'
@@ -236,7 +253,7 @@ export default function DashboardOverview() {
                         ? `${colorClass} shadow-sm`
                         : 'bg-card border-border hover:border-primary/30 hover:bg-accent/30'
                     }`}
-                    onClick={() => setSelectedKategorie(isSelected ? null : kat)}
+                    onClick={() => { setSelectedKategorie(isSelected ? null : kat); setSelectedRessource(null); }}
                   >
                     <div className="flex items-start gap-2.5 min-w-0">
                       <span className="text-xl shrink-0 mt-0.5">{kat.fields.icon_emoji || '📁'}</span>
@@ -284,7 +301,7 @@ export default function DashboardOverview() {
         </div>
 
         {/* Ressourcen Panel */}
-        <div className="lg:col-span-3 space-y-3">
+        <div className={`${detailRessource ? 'lg:col-span-2' : 'lg:col-span-3'} space-y-3`}>
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2 min-w-0">
               <h2 className="font-semibold text-foreground text-base truncate">
@@ -294,7 +311,7 @@ export default function DashboardOverview() {
               </h2>
               {selectedKategorie && (
                 <button
-                  onClick={() => setSelectedKategorie(null)}
+                  onClick={() => { setSelectedKategorie(null); setSelectedRessource(null); }}
                   className="p-0.5 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors shrink-0"
                   title="Filter aufheben"
                 >
@@ -363,8 +380,17 @@ export default function DashboardOverview() {
             ) : (
               filteredRessourcen.map(res => {
                 const stars = BEWERTUNG_STARS[res.fields.bewertung?.key ?? ''] ?? 0;
+                const isDetailSelected = detailRessource?.record_id === res.record_id;
                 return (
-                  <div key={res.record_id} className="bg-card border border-border rounded-xl p-3 hover:border-primary/30 hover:bg-accent/20 transition-all">
+                  <div
+                    key={res.record_id}
+                    className={`border rounded-xl p-3 transition-all cursor-pointer ${
+                      isDetailSelected
+                        ? 'bg-primary/5 border-primary ring-1 ring-primary/30'
+                        : 'bg-card border-border hover:border-primary/30 hover:bg-accent/20'
+                    }`}
+                    onClick={() => setSelectedRessource(isDetailSelected ? null : res)}
+                  >
                     <div className="flex items-start gap-3 min-w-0">
                       <span className="text-lg shrink-0 mt-0.5">{res.fields.ressourcentyp?.label?.split(' ')[0] ?? '📄'}</span>
                       <div className="flex-1 min-w-0 space-y-1">
@@ -395,7 +421,7 @@ export default function DashboardOverview() {
                           <p className="text-xs text-muted-foreground line-clamp-2">{res.fields.beschreibung_ressource}</p>
                         )}
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
                         {res.fields.ressource_url && (
                           <a
                             href={res.fields.ressource_url}
@@ -403,7 +429,6 @@ export default function DashboardOverview() {
                             rel="noopener noreferrer"
                             className="p-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
                             title="Link öffnen"
-                            onClick={e => e.stopPropagation()}
                           >
                             <IconExternalLink size={13} />
                           </a>
@@ -430,6 +455,129 @@ export default function DashboardOverview() {
             )}
           </div>
         </div>
+
+        {/* Detail Panel — erscheint wenn eine Ressource gewählt wurde */}
+        {detailRessource && (
+          <div className="lg:col-span-3 space-y-3">
+            <div className="bg-card border border-border rounded-xl overflow-hidden">
+              {/* Header */}
+              <div className="flex items-start gap-3 p-4 border-b border-border">
+                <span className="text-2xl shrink-0 mt-0.5">{detailRessource.fields.ressourcentyp?.label?.split(' ')[0] ?? '📄'}</span>
+                <div className="flex-1 min-w-0">
+                  <h3 className="font-semibold text-foreground text-sm leading-snug">{detailRessource.fields.ressource_titel || '—'}</h3>
+                  {detailRessource.fields.autor_quelle && (
+                    <p className="text-xs text-muted-foreground mt-0.5">{detailRessource.fields.autor_quelle}</p>
+                  )}
+                  {detailRessource.fields.bewertung && (
+                    <span className="inline-flex items-center gap-0.5 mt-1">
+                      {Array.from({ length: BEWERTUNG_STARS[detailRessource.fields.bewertung.key] ?? 0 }).map((_, i) => (
+                        <IconStarFilled key={i} size={11} className="text-amber-500" />
+                      ))}
+                    </span>
+                  )}
+                </div>
+                <button
+                  onClick={() => setSelectedRessource(null)}
+                  className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors shrink-0"
+                  title="Schließen"
+                >
+                  <IconX size={14} />
+                </button>
+              </div>
+
+              {/* Anhänge */}
+              <div className="p-4 space-y-2.5">
+                <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                  <IconPaperclip size={12} className="shrink-0" />Anhänge
+                </h4>
+
+                {detailRessource.fields.ressource_datei_url ? (
+                  <a
+                    href={detailRessource.fields.ressource_datei_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2.5 p-3 bg-muted/50 rounded-lg hover:bg-muted transition-colors"
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                      <IconFile size={16} className="text-primary" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-foreground truncate">
+                        {detailRessource.fields.ressource_datei || 'Datei öffnen'}
+                      </p>
+                      <p className="text-xs text-muted-foreground">Anhang herunterladen</p>
+                    </div>
+                    <IconDownload size={14} className="text-muted-foreground shrink-0" />
+                  </a>
+                ) : detailRessource.fields.ressource_url ? (
+                  <a
+                    href={detailRessource.fields.ressource_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2.5 p-3 bg-muted/50 rounded-lg hover:bg-muted transition-colors"
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                      <IconExternalLink size={16} className="text-primary" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-foreground truncate">Externer Link</p>
+                      <p className="text-xs text-muted-foreground truncate">{detailRessource.fields.ressource_url}</p>
+                    </div>
+                    <IconExternalLink size={14} className="text-muted-foreground shrink-0" />
+                  </a>
+                ) : (
+                  <div className="flex items-center gap-2 p-3 bg-muted/30 rounded-lg">
+                    <IconFile size={14} className="text-muted-foreground shrink-0" />
+                    <span className="text-sm text-muted-foreground">Kein Anhang vorhanden</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Beschreibung */}
+              {detailRessource.fields.beschreibung_ressource && (
+                <div className="px-4 pb-3 space-y-1.5">
+                  <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Beschreibung</h4>
+                  <p className="text-sm text-foreground leading-relaxed">{detailRessource.fields.beschreibung_ressource}</p>
+                </div>
+              )}
+
+              {/* Metadaten */}
+              <div className="px-4 pb-3 flex flex-wrap gap-1.5">
+                {detailRessource.fields.ressourcentyp && (
+                  <Badge variant="outline" className="text-xs">{detailRessource.fields.ressourcentyp.label}</Badge>
+                )}
+                {detailRessource.fields.sprache && (
+                  <Badge variant="outline" className="text-xs">{detailRessource.fields.sprache.label}</Badge>
+                )}
+                {detailRessource.fields.kostenlos && (
+                  <Badge variant="secondary" className="text-xs bg-green-500/10 text-green-700 border-green-500/20">
+                    Kostenlos
+                  </Badge>
+                )}
+              </div>
+
+              {/* Aktionen */}
+              <div className="px-4 pb-4 flex gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="flex-1"
+                  onClick={() => { setEditRessource(detailRessource); setRessourceDialogOpen(true); }}
+                >
+                  <IconPencil size={13} className="mr-1 shrink-0" />Bearbeiten
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-destructive hover:bg-destructive/10 shrink-0 border-destructive/30"
+                  onClick={() => setDeleteRessource(detailRessource)}
+                >
+                  <IconTrash size={13} />
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Kategorie Dialog */}
