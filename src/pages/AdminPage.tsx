@@ -42,7 +42,7 @@ const KATEGORIEN_FIELDS = [
   { key: 'kategorie_datei', label: 'Datei zur Kategorie hochladen', type: 'file' },
   { key: 'kategoriename', label: 'Kategoriename', type: 'string/text' },
   { key: 'themenbereich', label: 'Themenbereich', type: 'lookup/select', options: [{ key: 'grundlagen', label: 'Grundlagen & Theorie' }, { key: 'methoden', label: 'Methoden & Algorithmen' }, { key: 'anwendungen', label: 'Anwendungsgebiete' }, { key: 'ethik', label: 'Ethik & Gesellschaft' }, { key: 'infrastruktur', label: 'Infrastruktur & Tools' }, { key: 'daten', label: 'Daten & Datenverarbeitung' }, { key: 'uebersichten', label: 'Übersichten' }, { key: 'empfehlungen', label: 'Empfehlungen' }, { key: 'presse_artikel', label: 'Presse Artikel' }] },
-  { key: 'farbe', label: 'Farbe (zur visuellen Kennzeichnung)', type: 'lookup/radio', options: [{ key: 'blau', label: '🔵 Blau' }, { key: 'gruen', label: '🟢 Grün' }, { key: 'orange', label: '🟠 Orange' }, { key: 'rot', label: '🔴 Rot' }, { key: 'lila', label: '🟣 Lila' }, { key: 'tuerkis', label: '🩵 Türkis' }, { key: 'gelb', label: '🟡 Gelb' }, { key: 'flamingo', label: '⚪️ Grau' }, { key: 'braun', label: '🟤 Braun' }] },
+  { key: 'farbe', label: 'Farbe (zur visuellen Kennzeichnung)', type: 'lookup/radio', options: [{ key: 'blau', label: '🔵 Blau' }, { key: 'gruen', label: '🟢 Grün' }, { key: 'orange', label: '🟠 Orange' }, { key: 'rot', label: '🔴 Rot' }, { key: 'lila', label: '🟣 Lila' }, { key: 'gelb', label: '🟡 Gelb' }, { key: 'flamingo', label: '⚪️ Grau' }, { key: 'braun', label: '🟤 Braun' }, { key: 'blauer_diamant', label: ' 🔷  Blauer Diamant' }, { key: 'tuerkis', label: '🩵 Türkis' }, { key: 'schwarzes_hersz', label: '🖤 Schwarzes Herz' }, { key: 'rotes_dreieck', label: '🔺Rotes Dreieck' }] },
   { key: 'icon_emoji', label: 'Icon / Emoji', type: 'string/text' },
   { key: 'beschreibung_kategorie', label: 'Beschreibung der Kategorie', type: 'string/textarea' },
   { key: 'kategorie_datei_url', label: 'URL zur Kategorie-Datei', type: 'string/url' },
@@ -488,10 +488,23 @@ export default function AdminPage() {
                   if (fm.type === 'lookup/select' || fm.type === 'lookup/radio') {
                     return <TableCell key={fm.key}><span className="inline-flex items-center bg-secondary border border-[#bfdbfe] text-[#2563eb] rounded-[10px] px-2 py-1 text-sm font-medium">{val?.label ?? '—'}</span></TableCell>;
                   }
-                  if (fm.type.includes('multiplelookup')) {
+                  if (fm.type.startsWith('multiplelookup')) {
                     return <TableCell key={fm.key}>{Array.isArray(val) ? val.map((v: any) => v?.label ?? v).join(', ') : '—'}</TableCell>;
                   }
-                  if (fm.type.includes('applookup')) {
+                  if (fm.type.startsWith('multipleapplookup')) {
+                    return (
+                      <TableCell key={fm.key}>
+                        {Array.isArray(val) && val.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {val.map((url: any, i: number) => (
+                              <span key={i} className="inline-flex items-center bg-secondary border border-[#bfdbfe] text-[#2563eb] rounded-[10px] px-2 py-1 text-sm font-medium">{getApplookupDisplay(activeTab, fm.key, url)}</span>
+                            ))}
+                          </div>
+                        ) : '—'}
+                      </TableCell>
+                    );
+                  }
+                  if (fm.type.startsWith('applookup')) {
                     return <TableCell key={fm.key}><span className="inline-flex items-center bg-secondary border border-[#bfdbfe] text-[#2563eb] rounded-[10px] px-2 py-1 text-sm font-medium">{getApplookupDisplay(activeTab, fm.key, val)}</span></TableCell>;
                   }
                   if (fm.type.includes('date')) {

@@ -128,20 +128,22 @@ export default function PublicFormKategorien() {
 
         <form onSubmit={handleSubmit} className="space-y-5 bg-card rounded-xl border border-border p-6 shadow-md">
           <div className="space-y-2">
-            <Label htmlFor="kategoriename">Kategoriename</Label>
+            <Label htmlFor="kategoriename">Kategoriename *</Label>
             <Input
               id="kategoriename"
+              placeholder=""
               value={fields.kategoriename ?? ''}
               onChange={e => setFields(f => ({ ...f, kategoriename: e.target.value }))}
+              required
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="themenbereich">Themenbereich</Label>
+            <Label htmlFor="themenbereich">Themenbereich *</Label>
             <Select
-              value={lookupKey(fields.themenbereich) ?? 'none'}
+              value={lookupKey(fields.themenbereich) ?? ''}
               onValueChange={v => setFields(f => ({ ...f, themenbereich: v === 'none' ? undefined : v as any }))}
             >
-              <SelectTrigger id="themenbereich"><SelectValue placeholder="Auswählen..." /></SelectTrigger>
+              <SelectTrigger id="themenbereich" className="max-sm:h-11"><SelectValue placeholder="" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">—</SelectItem>
                 <SelectItem value="grundlagen">Grundlagen & Theorie</SelectItem>
@@ -157,12 +159,12 @@ export default function PublicFormKategorien() {
             </Select>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="farbe">Farbe (zur visuellen Kennzeichnung)</Label>
+            <Label htmlFor="farbe">Farbe (zur visuellen Kennzeichnung) *</Label>
             <Select
-              value={lookupKey(fields.farbe) ?? 'none'}
+              value={lookupKey(fields.farbe) ?? ''}
               onValueChange={v => setFields(f => ({ ...f, farbe: v === 'none' ? undefined : v as any }))}
             >
-              <SelectTrigger id="farbe"><SelectValue placeholder="Auswählen..." /></SelectTrigger>
+              <SelectTrigger id="farbe" className="max-sm:h-11"><SelectValue placeholder="" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">—</SelectItem>
                 <SelectItem value="blau">🔵 Blau</SelectItem>
@@ -170,10 +172,13 @@ export default function PublicFormKategorien() {
                 <SelectItem value="orange">🟠 Orange</SelectItem>
                 <SelectItem value="rot">🔴 Rot</SelectItem>
                 <SelectItem value="lila">🟣 Lila</SelectItem>
-                <SelectItem value="tuerkis">🩵 Türkis</SelectItem>
                 <SelectItem value="gelb">🟡 Gelb</SelectItem>
                 <SelectItem value="flamingo">⚪️ Grau</SelectItem>
                 <SelectItem value="braun">🟤 Braun</SelectItem>
+                <SelectItem value="blauer_diamant"> 🔷  Blauer Diamant</SelectItem>
+                <SelectItem value="tuerkis">🩵 Türkis</SelectItem>
+                <SelectItem value="schwarzes_hersz">🖤 Schwarzes Herz</SelectItem>
+                <SelectItem value="rotes_dreieck">🔺Rotes Dreieck</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -181,6 +186,7 @@ export default function PublicFormKategorien() {
             <Label htmlFor="icon_emoji">Icon / Emoji</Label>
             <Input
               id="icon_emoji"
+              placeholder=""
               value={fields.icon_emoji ?? ''}
               onChange={e => setFields(f => ({ ...f, icon_emoji: e.target.value }))}
             />
@@ -189,6 +195,7 @@ export default function PublicFormKategorien() {
             <Label htmlFor="beschreibung_kategorie">Beschreibung der Kategorie</Label>
             <Textarea
               id="beschreibung_kategorie"
+              placeholder=""
               value={fields.beschreibung_kategorie ?? ''}
               onChange={e => setFields(f => ({ ...f, beschreibung_kategorie: e.target.value }))}
               rows={3}

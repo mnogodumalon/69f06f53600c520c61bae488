@@ -1,7 +1,7 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
-import type { RessourcenLinks, Kategorien } from '@/types/app';
-import { APP_IDS } from '@/types/app';
-import { extractRecordId, createRecordUrl, cleanFieldsForApi, uploadFile, getUserProfile } from '@/services/livingAppsService';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import type { RessourcenLinks, Kategorien, LookupValue } from '@/types/app';
+import { APP_IDS, LOOKUP_OPTIONS } from '@/types/app';
+import { extractRecordId, createRecordUrl, cleanFieldsForApi, uploadFile, getUserProfile, LivingAppsService } from '@/services/livingAppsService';
 import {
   Dialog, DialogContent, DialogHeader,
   DialogTitle, DialogFooter,
@@ -9,13 +9,19 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import type { ComputedContext } from '@/config/form-enhancements/types';
+import { applyFieldOrder, flattenFieldOrder, applyDefaults, evalComputed, numberInputProps, clampNumberValue, classifyComputed, extractApplookupRefs, mergeApplookupRefs, resolveApplookupRef } from '@/config/form-enhancements/types';
+import { formEnhancements, computedDeps, computedApplookupRefs } from '@/config/form-enhancements/RessourcenLinks';
+import { AttachmentsSection } from '@/components/AttachmentsSection';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Select, SelectContent, SelectItem,
   SelectTrigger, SelectValue,
 } from '@/components/ui/select';
+import { Combobox } from '@/components/Combobox';
+import { KategorienDialog } from '@/components/dialogs/KategorienDialog';
 import { Checkbox } from '@/components/ui/checkbox';
-import { IconArrowBigDownLinesFilled, IconCamera, IconCircleCheck, IconClipboard, IconFileText, IconLoader2, IconPhotoPlus, IconSparkles, IconUpload, IconX } from '@tabler/icons-react';
+import { IconAlertCircle, IconCamera, IconChevronDown, IconCircleCheck, IconClipboard, IconFileText, IconLoader2, IconPhotoPlus, IconSparkles, IconUpload, IconX } from '@tabler/icons-react';
 import { fileToDataUri, extractFromInput, extractPhotoMeta, reverseGeocode, dataUriToBlob } from '@/lib/ai';
 import { lookupKey } from '@/lib/formatters';
 
@@ -23,15 +29,89 @@ interface RessourcenLinksDialogProps {
   open: boolean;
   onClose: () => void;
   onSubmit: (fields: RessourcenLinks['fields']) => Promise<void>;
-  defaultValues?: RessourcenLinks['fields'];
+  /** SHAPE-TOLERANT: lookup fields accept the bare key (string) or the
+   *  LookupValue object; applookup fields the bare record id or the full
+   *  record URL — the dialog normalizes both. */
+  defaultValues?: Omit<RessourcenLinks['fields'], 'ressourcentyp' | 'sprache' | 'bewertung'> & {
+    ressourcentyp?: LookupValue | string;
+    sprache?: LookupValue | string;
+    bewertung?: LookupValue | string;
+  };
+  /** Record id when editing — enables the attachments section. Omit on create. */
+  recordId?: string;
   kategorienList: Kategorien[];
   enablePhotoScan?: boolean;
   enablePhotoLocation?: boolean;
 }
 
-export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, kategorienList, enablePhotoScan = true, enablePhotoLocation = true }: RessourcenLinksDialogProps) {
+// defaultValues are SHAPE-TOLERANT: the dialog resolves bare lookup keys via
+// its own options and bare record ids via the field's target app — consumers
+// never carry the LookupValue/record-URL shape in their head.
+const NORMALIZE_LOOKUPS: Record<string, readonly { key: string; label: string }[]> = {
+  ressourcentyp: LOOKUP_OPTIONS['ressourcen_links']?.['ressourcentyp'] ?? [],
+  sprache: LOOKUP_OPTIONS['ressourcen_links']?.['sprache'] ?? [],
+  bewertung: LOOKUP_OPTIONS['ressourcen_links']?.['bewertung'] ?? [],
+};
+const NORMALIZE_APPLOOKUPS: Record<string, string> = {
+  ressource_kategorie: APP_IDS.KATEGORIEN,
+};
+function normalizeDefaults(values: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...values };
+  for (const [k, opts] of Object.entries(NORMALIZE_LOOKUPS)) {
+    const v = out[k];
+    if (typeof v === 'string') out[k] = opts.find(o => o.key === v) ?? { key: v, label: v };
+    else if (Array.isArray(v)) out[k] = v.map(x => (typeof x === 'string' ? opts.find(o => o.key === x) ?? { key: x, label: x } : x));
+  }
+  for (const [k, appId] of Object.entries(NORMALIZE_APPLOOKUPS)) {
+    const v = out[k];
+    if (typeof v === 'string' && v !== '' && !v.startsWith('http')) out[k] = createRecordUrl(appId, v);
+    else if (Array.isArray(v)) out[k] = v.map(x => (typeof x === 'string' && x !== '' && !x.startsWith('http') ? createRecordUrl(appId, x) : x));
+  }
+  return out;
+}
+
+export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, recordId, kategorienList, enablePhotoScan = true, enablePhotoLocation = true }: RessourcenLinksDialogProps) {
   const [fields, setFields] = useState<Partial<RessourcenLinks['fields']>>({});
   const [saving, setSaving] = useState(false);
+  const normalizedDefaults = useMemo<Record<string, unknown> | undefined>(
+    () => (defaultValues ? normalizeDefaults(defaultValues as Record<string, unknown>) : undefined),
+    [defaultValues],
+  );
+  // Dirty-tracking: in edit-mode the Speichern button is disabled until the
+  // user actually changes something. JSON.stringify is good enough for our
+  // fields (plain values + LookupValue objects + string arrays).
+  const isDirty = useMemo(() => {
+    if (!normalizedDefaults) return true;  // create-mode: always allow submit
+    try {
+      return JSON.stringify(fields) !== JSON.stringify(normalizedDefaults);
+    } catch {
+      return true;
+    }
+  }, [fields, normalizedDefaults]);
+  // Inline-Create state for "Kategorien" target. The dropdown's
+  // "+ Neuer …" option opens a sub-dialog; on submit we POST, add the new
+  // record to the local `extraKategorien` list, and select it in
+  // the originating Combobox via the captured `createKategorienField`.
+  const [createKategorienOpen, setCreateKategorienOpen] = useState(false);
+  const [createKategorienInitial, setCreateKategorienInitial] = useState('');
+  const [createKategorienField, setCreateKategorienField] = useState<string>('');
+  const [extraKategorien, setExtraKategorien] = useState< Kategorien[]>([]);
+  const kategorienListAll = useMemo(
+    () => [...kategorienList, ...extraKategorien],
+    [kategorienList, extraKategorien],
+  );
+  function openCreateKategorien(fieldKey: string, q: string) {
+    setCreateKategorienField(fieldKey);
+    setCreateKategorienInitial(q);
+    setCreateKategorienOpen(true);
+  }
+  const [showErrors, setShowErrors] = useState(false);
+  const REQUIRED_FIELDS = ['ressource_titel', 'ressourcentyp'] as const;
+  const missingRequired = REQUIRED_FIELDS.filter(k => {
+    const v = (fields as Record<string, unknown>)[k];
+    return v == null || v === '' || (Array.isArray(v) && v.length === 0);
+  });
+  const [aiOpen, setAiOpen] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scanSuccess, setScanSuccess] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -46,14 +126,48 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
   const [profileLoading, setProfileLoading] = useState(false);
   const [aiText, setAiText] = useState('');
 
+  // Computed-field plumbing. Pure no-op when formEnhancements.computed is {}.
+  // The number renderer uses computedValues only as a fallback when the user
+  // hasn't typed anything — clearing the input always restores the computation.
+  // computedContext exposes applookup list props so { kind: 'applookup', ... }
+  // operands can resolve to numeric fields on the target record.
+  const computedContext = useMemo<ComputedContext>(() => ({
+    lookupLists: {
+      'ressource_kategorie': kategorienList,
+    },
+  }), [kategorienList, ]);
+  const computedValues = useMemo<Record<string, number | null>>(() => {
+    let out: Record<string, number | null> = {};
+    const entries = Object.entries(formEnhancements.computed);
+    for (let i = 0; i < 5; i++) {
+      const merged: Record<string, unknown> = { ...(fields as Record<string, unknown>) };
+      for (const [k, v] of Object.entries(out)) {
+        if (v === null) continue;
+        const cur = merged[k];
+        if (cur === undefined || cur === null || cur === '') merged[k] = v;
+      }
+      const next: Record<string, number | null> = {};
+      let changed = false;
+      for (const [key, spec] of entries) {
+        const v = evalComputed(spec, merged, computedContext);
+        next[key] = v;
+        if (v !== out[key]) changed = true;
+      }
+      out = next;
+      if (!changed) break;
+    }
+    return out;
+  }, [fields, computedContext]);
+
   useEffect(() => {
     if (open) {
-      setFields(defaultValues ?? {});
+      setFields(applyDefaults(normalizedDefaults ?? {}, formEnhancements.defaults) as Partial<RessourcenLinks['fields']>);
       setPreview(null);
       setScanSuccess(false);
       setAiText('');
+      setSubmitError(null);
     }
-  }, [open, defaultValues]);
+  }, [open, normalizedDefaults]);
   useEffect(() => {
     try { localStorage.setItem('ai-use-personal-info', String(usePersonalInfo)); } catch {}
   }, [usePersonalInfo]);
@@ -71,13 +185,40 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
     }
   }
 
+  // Submit errors surface IN the dialog (it is modal — a banner in the page
+  // body would be hidden behind it). A consumer onSubmit that THROWS (the
+  // documented "throw to prevent closing" validation pattern) lands here:
+  // the dialog stays open, nothing is saved, the message is visible.
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (missingRequired.length > 0) {
+      setShowErrors(true);
+      return;
+    }
     setSaving(true);
+    setSubmitError(null);
     try {
-      const clean = cleanFieldsForApi({ ...fields }, 'ressourcen_links');
+      // Fill empty number slots from computed values; user-typed values always win.
+      // CRITICAL: only backend-mapped keys may be backfilled. Virtual computeds
+      // (sub-agent invents `_netto`, `_bestellung_gesamtbetrag` etc. for the
+      // "Berechnungen" display) have no backend counterpart — writing them
+      // triggers a 422 from the Living-Apps API ("field does not exist").
+      const merged = { ...fields };
+      for (const [key, val] of Object.entries(computedValues)) {
+        if (val === null) continue;
+        if (!backendFieldSet.has(key)) continue;
+        const cur = (merged as Record<string, unknown>)[key];
+        if (cur === undefined || cur === null || cur === '') {
+          (merged as Record<string, unknown>)[key] = val;
+        }
+      }
+      const clean = cleanFieldsForApi(merged, 'ressourcen_links');
       await onSubmit(clean as RessourcenLinks['fields']);
       onClose();
+    } catch (err) {
+      setSubmitError(err instanceof Error && err.message ? err.message : 'Speichern fehlgeschlagen.');
     } finally {
       setSaving(false);
     }
@@ -196,22 +337,384 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
 
   const DIALOG_INTENT = defaultValues ? 'Ressourcen & Links bearbeiten' : 'Ressourcen & Links hinzufügen';
 
-  return (
-    <Dialog open={open} onOpenChange={v => !v && onClose()}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{DIALOG_INTENT}</DialogTitle>
-        </DialogHeader>
-
-        {enablePhotoScan && (
-          <div className="rounded-lg border bg-muted/30 p-4 space-y-3">
-            <div>
-              <div className="flex items-center gap-1.5 font-medium">
-                <IconSparkles className="h-4 w-4 text-primary" />
-                KI-Assistent
+  const fieldBlocks: Record<string, React.ReactNode> = {
+    'ressource_datei_url': (
+      <div key="ressource_datei_url" className="space-y-1.5">
+        <Label htmlFor="ressource_datei_url">URL zur Ressource-Datei</Label>
+        <Input
+          id="ressource_datei_url"
+          value={fields.ressource_datei_url ?? ''}
+          onChange={e => setFields(f => ({ ...f, ressource_datei_url: e.target.value }))}
+        />
+      </div>
+    ),
+    'ressource_datei': (
+      <div key="ressource_datei" className="space-y-1.5">
+        <Label htmlFor="ressource_datei">Datei zur Ressource hochladen</Label>
+        {fields.ressource_datei ? (
+          <div className="flex items-center gap-3 rounded-lg border p-2">
+            <div className="relative h-14 w-14 shrink-0 rounded-md bg-muted overflow-hidden">
+              <div className="absolute inset-0 flex items-center justify-center">
+                <IconFileText size={20} className="text-muted-foreground" />
               </div>
-              <p className="text-xs text-muted-foreground mt-0.5">Versteht Fotos, Dokumente und Text und füllt alles für dich aus</p>
+              <img
+                src={fields.ressource_datei}
+                alt=""
+                className="relative h-full w-full object-cover"
+                onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }}
+              />
             </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm truncate text-foreground">{fields.ressource_datei.split("/").pop()}</p>
+              <div className="flex gap-2 mt-1">
+                <label
+                  className="text-xs text-primary hover:underline cursor-pointer"
+                >
+                  Ändern
+                  <input
+                    type="file"
+                    accept="image/*,.pdf"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      try {
+                        const fileUrl = await uploadFile(file, file.name);
+                        setFields(f => ({ ...f, ressource_datei: fileUrl }));
+                      } catch (err) { console.error('Upload failed:', err); }
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="text-xs text-muted-foreground hover:text-destructive"
+                  onClick={() => setFields(f => ({ ...f, ressource_datei: undefined }))}
+                >
+                  Entfernen
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <label
+            className="flex flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-muted-foreground/25 p-4 cursor-pointer hover:border-primary/50 hover:bg-muted/50 transition-colors"
+          >
+            <IconUpload size={20} className="text-muted-foreground" />
+            <span className="text-sm text-muted-foreground">Datei hochladen</span>
+            <input
+              type="file"
+              accept="image/*,.pdf"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                try {
+                  const fileUrl = await uploadFile(file, file.name);
+                  setFields(f => ({ ...f, ressource_datei: fileUrl }));
+                } catch (err) { console.error('Upload failed:', err); }
+              }}
+            />
+          </label>
+        )}
+      </div>
+    ),
+    'ressource_kategorie': (
+      <div key="ressource_kategorie" className="space-y-1.5">
+        <Label htmlFor="ressource_kategorie">Kategorie auswählen</Label>
+        <Combobox
+          id="ressource_kategorie"
+          placeholder=""
+          items={kategorienListAll.map(r => ({
+            id: r.record_id,
+            label: String(r.fields.kategoriename ?? r.record_id),
+          }))}
+          value={extractRecordId(fields.ressource_kategorie)}
+          onChange={id => setFields(f => ({ ...f, ressource_kategorie: id ? createRecordUrl(APP_IDS.KATEGORIEN, id) : undefined }))}
+          searchPlaceholder="Suchen…"
+          emptyText="Kein Treffer"
+          onCreateNew={(q) => openCreateKategorien("ressource_kategorie", q)}
+          createLabel="Neu in Kategorien"
+        />
+      </div>
+    ),
+    'ressource_titel': (
+      <div key="ressource_titel" className="space-y-1.5">
+        <Label htmlFor="ressource_titel">Titel der Ressource <span className="text-destructive" aria-hidden="true">*</span></Label>
+        <Input
+          id="ressource_titel"
+          placeholder=""
+          value={fields.ressource_titel ?? ''}
+          onChange={e => setFields(f => ({ ...f, ressource_titel: e.target.value }))}
+          required
+        />
+        {showErrors && !fields.ressource_titel && (
+          <p className="text-xs text-destructive mt-1">Pflichtfeld</p>
+        )}
+      </div>
+    ),
+    'ressourcentyp': (
+      <div key="ressourcentyp" className="space-y-1.5">
+        <Label htmlFor="ressourcentyp">Ressourcentyp <span className="text-destructive" aria-hidden="true">*</span></Label>
+        <Select
+          value={lookupKey(fields.ressourcentyp) ?? ''}
+          onValueChange={v => setFields(f => ({ ...f, ressourcentyp: v === 'none' ? undefined : v as any }))}
+        >
+          <SelectTrigger id="ressourcentyp" className="max-sm:h-11"><SelectValue placeholder="" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">—</SelectItem>
+            <SelectItem value="artikel">📄 Artikel</SelectItem>
+            <SelectItem value="video">🎥 Video</SelectItem>
+            <SelectItem value="buch">📘 Buch</SelectItem>
+            <SelectItem value="website">🌐 Website</SelectItem>
+            <SelectItem value="paper">📑 Paper / Studie</SelectItem>
+            <SelectItem value="kurs">🎓 Online-Kurs</SelectItem>
+            <SelectItem value="podcast">🎙️ Podcast</SelectItem>
+          </SelectContent>
+        </Select>
+        {showErrors && !fields.ressourcentyp && (
+          <p className="text-xs text-destructive mt-1">Pflichtfeld</p>
+        )}
+      </div>
+    ),
+    'ressource_url': (
+      <div key="ressource_url" className="space-y-1.5">
+        <Label htmlFor="ressource_url">URL / Link</Label>
+        <Input
+          id="ressource_url"
+          value={fields.ressource_url ?? ''}
+          onChange={e => setFields(f => ({ ...f, ressource_url: e.target.value }))}
+        />
+      </div>
+    ),
+    'autor_quelle': (
+      <div key="autor_quelle" className="space-y-1.5">
+        <Label htmlFor="autor_quelle">Autor / Quelle</Label>
+        <Input
+          id="autor_quelle"
+          placeholder=""
+          value={fields.autor_quelle ?? ''}
+          onChange={e => setFields(f => ({ ...f, autor_quelle: e.target.value }))}
+        />
+      </div>
+    ),
+    'sprache': (
+      <div key="sprache" className="space-y-1.5">
+        <Label htmlFor="sprache">Sprache</Label>
+        <div role="radiogroup" className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={lookupKey(fields.sprache) === 'deutsch'}
+            onClick={() => setFields(f => ({ ...f, sprache: (lookupKey(f.sprache) === 'deutsch' ? undefined : 'deutsch') as any }))}
+            className={`inline-flex items-center justify-center min-h-9 max-sm:min-h-11 max-sm:px-4 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+              lookupKey(fields.sprache) === 'deutsch'
+                ? 'bg-foreground text-background border-foreground'
+                : 'bg-background text-foreground border-input hover:bg-accent'
+            }`}
+          >
+            🇩🇪 Deutsch
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={lookupKey(fields.sprache) === 'englisch'}
+            onClick={() => setFields(f => ({ ...f, sprache: (lookupKey(f.sprache) === 'englisch' ? undefined : 'englisch') as any }))}
+            className={`inline-flex items-center justify-center min-h-9 max-sm:min-h-11 max-sm:px-4 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+              lookupKey(fields.sprache) === 'englisch'
+                ? 'bg-foreground text-background border-foreground'
+                : 'bg-background text-foreground border-input hover:bg-accent'
+            }`}
+          >
+            🇬🇧 Englisch
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={lookupKey(fields.sprache) === 'andere'}
+            onClick={() => setFields(f => ({ ...f, sprache: (lookupKey(f.sprache) === 'andere' ? undefined : 'andere') as any }))}
+            className={`inline-flex items-center justify-center min-h-9 max-sm:min-h-11 max-sm:px-4 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+              lookupKey(fields.sprache) === 'andere'
+                ? 'bg-foreground text-background border-foreground'
+                : 'bg-background text-foreground border-input hover:bg-accent'
+            }`}
+          >
+            🌍 Andere
+          </button>
+        </div>
+      </div>
+    ),
+    'bewertung': (
+      <div key="bewertung" className="space-y-1.5">
+        <Label htmlFor="bewertung">Qualitätsbewertung</Label>
+        <div role="radiogroup" className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={lookupKey(fields.bewertung) === 'grundlegend'}
+            onClick={() => setFields(f => ({ ...f, bewertung: (lookupKey(f.bewertung) === 'grundlegend' ? undefined : 'grundlegend') as any }))}
+            className={`inline-flex items-center justify-center min-h-9 max-sm:min-h-11 max-sm:px-4 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+              lookupKey(fields.bewertung) === 'grundlegend'
+                ? 'bg-foreground text-background border-foreground'
+                : 'bg-background text-foreground border-input hover:bg-accent'
+            }`}
+          >
+            ⭐ Grundlegend – guter Einstieg
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={lookupKey(fields.bewertung) === 'empfehlenswert'}
+            onClick={() => setFields(f => ({ ...f, bewertung: (lookupKey(f.bewertung) === 'empfehlenswert' ? undefined : 'empfehlenswert') as any }))}
+            className={`inline-flex items-center justify-center min-h-9 max-sm:min-h-11 max-sm:px-4 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+              lookupKey(fields.bewertung) === 'empfehlenswert'
+                ? 'bg-foreground text-background border-foreground'
+                : 'bg-background text-foreground border-input hover:bg-accent'
+            }`}
+          >
+            ⭐⭐ Empfehlenswert – solide Vertiefung
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={lookupKey(fields.bewertung) === 'hervorragend'}
+            onClick={() => setFields(f => ({ ...f, bewertung: (lookupKey(f.bewertung) === 'hervorragend' ? undefined : 'hervorragend') as any }))}
+            className={`inline-flex items-center justify-center min-h-9 max-sm:min-h-11 max-sm:px-4 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+              lookupKey(fields.bewertung) === 'hervorragend'
+                ? 'bg-foreground text-background border-foreground'
+                : 'bg-background text-foreground border-input hover:bg-accent'
+            }`}
+          >
+            ⭐⭐⭐ Hervorragend – Pflichtlektüre
+          </button>
+        </div>
+      </div>
+    ),
+    'kostenlos': (
+      <div key="kostenlos" className="space-y-1.5">
+        <Label htmlFor="kostenlos">Kostenlos verfügbar</Label>
+        <div className="flex items-center gap-2 pt-1">
+          <Checkbox
+            id="kostenlos"
+            checked={!!fields.kostenlos}
+            onCheckedChange={(v) => setFields(f => ({ ...f, kostenlos: !!v }))}
+          />
+          <Label htmlFor="kostenlos" className="font-normal">Kostenlos verfügbar</Label>
+        </div>
+      </div>
+    ),
+    'beschreibung_ressource': (
+      <div key="beschreibung_ressource" className="space-y-1.5">
+        <Label htmlFor="beschreibung_ressource">Kurzbeschreibung der Ressource</Label>
+        <Textarea
+          id="beschreibung_ressource"
+          placeholder=""
+          value={fields.beschreibung_ressource ?? ''}
+          onChange={e => setFields(f => ({ ...f, beschreibung_ressource: e.target.value }))}
+          rows={3}
+        />
+      </div>
+    ),
+  };
+  const orderedFields = applyFieldOrder(Object.keys(fieldBlocks), formEnhancements.fieldOrder);
+  const orderedFieldsKey = orderedFields.map((it) => typeof it === 'string' ? it : it.row.join('+')).join(',');
+
+  // Render-Modell für Computed-Felder:
+  //
+  //   • BACKEND-FELDER mit computed-Eintrag (z.B. gesamtpreis bei einer
+  //     Katzenpension) bleiben als normales Eingabe-Feld stehen. Der Number-
+  //     Input nutzt den computed-Wert als Vorschlag, der User kann jederzeit
+  //     überschreiben (clearing → restore computed).
+  //   • VIRTUELLE computed-Keys (Eintrag in formEnhancements.computed, ABER
+  //     kein passendes Backend-Feld in orderedFields) erscheinen NICHT als
+  //     Input, sondern unten als kompakte 'Berechnungen'-Übersicht oder als
+  //     Inline-Hint unter dem letzten beitragenden Input.
+  const FIELD_LABELS: Record<string, string> = {"ressource_datei_url": "URL zur Ressource-Datei", "ressource_datei": "Datei zur Ressource hochladen", "ressource_kategorie": "Kategorie auswählen", "ressource_titel": "Titel der Ressource", "ressourcentyp": "Ressourcentyp", "ressource_url": "URL / Link", "autor_quelle": "Autor / Quelle", "sprache": "Sprache", "bewertung": "Qualitätsbewertung", "kostenlos": "Kostenlos verfügbar", "beschreibung_ressource": "Kurzbeschreibung der Ressource"};
+  const CURRENCY_KEYS = new Set<string>([]);
+  // Applookup-Referenz-Labels: pro applookup-Feld in dieser Form (ownKey)
+  // eine Map { lookupKey: label } für ALLE Felder des Target-Schemas. Wird
+  // beim Render-Walk gefiltert auf die in der computed-Formel tatsächlich
+  // referenzierten lookupKeys (siehe applookupRefs unten).
+  const APPLOOKUP_LABELS: Record<string, Record<string, string>> = {"ressource_kategorie": {"kategorie_datei": "Datei zur Kategorie hochladen", "kategoriename": "Kategoriename", "themenbereich": "Themenbereich", "farbe": "Farbe (zur visuellen Kennzeichnung)", "icon_emoji": "Icon / Emoji", "beschreibung_kategorie": "Beschreibung der Kategorie", "kategorie_datei_url": "URL zur Kategorie-Datei"}};
+  const inputFields = useMemo(() => flattenFieldOrder(orderedFields), [orderedFieldsKey]);
+  const backendFieldSet = useMemo(() => new Set(inputFields), [inputFields.join(',')]);
+  const virtualComputed = useMemo(
+    () => Object.fromEntries(
+      Object.entries(formEnhancements.computed).filter(([k]) => !backendFieldSet.has(k)),
+    ),
+    [backendFieldSet],
+  );
+  const virtualFormEnhancements = useMemo(
+    () => ({ ...formEnhancements, computed: virtualComputed }),
+    [virtualComputed],
+  );
+  const computedLayout = useMemo(
+    () => classifyComputed(virtualFormEnhancements, inputFields, computedDeps),
+    [virtualFormEnhancements, inputFields.join(',')],
+  );
+  // Applookup-Referenzen: pro ownKey (Lookup-Feld im Form) die Liste der
+  // lookupKeys, die in irgendeiner computed-Formel referenziert werden.
+  // MODUS-1: aus dem Spec-Tree extrahiert. MODUS-2: aus dem Build-Time-
+  // Export computedApplookupRefs (parse-formulas hat Regex-Pairs gesammelt).
+  // Pro (ownKey, lookupKey)-Paar nur einmal; pro ownKey können aber mehrere
+  // lookupKeys gleichzeitig auftauchen (z.B. einzelpreis UND karten10_preis
+  // beim Yoga-Kurs), und alle werden separat als Inline-Hint gerendert.
+  const applookupRefs = useMemo(
+    () => mergeApplookupRefs(
+      extractApplookupRefs(formEnhancements.computed),
+      computedApplookupRefs,
+    ),
+    [],
+  );
+  function summaryLabel(k: string): string {
+    if (FIELD_LABELS[k]) return FIELD_LABELS[k];
+    // Leading underscore(s) als Virtual-Marker abstreifen; Unterstriche zu
+    // Leerzeichen, jedes Wort kapitalisieren. Umlaute kommen vom Sub-Agent
+    // direkt im Key (z. B. `_buchung_dauer_nächte`) — JS/TS/Vite unterstützen
+    // Unicode-Identifier nativ, daher keine ASCII-Transliteration nötig.
+    return k.replace(/^_+/, '')
+      .split('_')
+      .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
+  }
+  function formatSummaryValue(k: string, v: unknown): string {
+    if (v === undefined || v === null || v === '' || (typeof v === 'number' && !Number.isFinite(v))) return '—';
+    const n = typeof v === 'number' ? v : Number(v);
+    if (!Number.isFinite(n)) return String(v);
+    // Backend-Feld mit €-Label ODER virtueller Computed-Key, dessen Name nach Geld aussieht.
+    const looksLikeCurrency = CURRENCY_KEYS.has(k) || /(?:kosten|preis|betrag|gesamt|netto|brutto|summe|mwst|rabatt|anzahlung|umsatz|saldo)/i.test(k);
+    if (looksLikeCurrency) {
+      return n.toLocaleString('de-DE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    return n.toLocaleString('de-DE', { maximumFractionDigits: 2 });
+  }
+
+  return (
+    <>
+    <Dialog open={open} onOpenChange={v => !v && onClose()}>
+      <DialogContent className="max-w-lg max-h-[92vh] flex flex-col overflow-hidden p-0 gap-0 max-sm:[&>button]:size-10 max-sm:[&>button]:grid max-sm:[&>button]:place-items-center max-sm:[&>button]:rounded-full max-sm:[&>button]:border max-sm:[&>button]:border-input max-sm:[&>button]:bg-background max-sm:[&>button]:opacity-100 max-sm:[&>button>svg]:size-5">
+        <DialogHeader className="px-6 pt-5 pb-3 border-b flex flex-row items-center gap-3 space-y-0">
+          <DialogTitle className="flex-1 truncate text-left">{DIALOG_INTENT}</DialogTitle>
+          {enablePhotoScan && (
+            <button
+              type="button"
+              onClick={() => setAiOpen(o => !o)}
+              aria-expanded={aiOpen}
+              aria-controls="ai-fill-panel"
+              className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 max-sm:py-2.5 max-sm:px-4 text-xs font-semibold transition-all mr-7 max-sm:mr-12 shadow-sm ${
+                aiOpen
+                  ? 'bg-primary text-primary-foreground ring-2 ring-primary/30'
+                  : 'bg-primary/10 text-primary border border-primary/30 hover:bg-primary/15 hover:border-primary/50'
+              }`}
+            >
+              <IconSparkles className={`h-3.5 w-3.5 ${aiOpen ? '' : 'text-primary'}`} />
+              <span className="hidden sm:inline">KI-Ausfüllen</span>
+              <IconChevronDown className={`h-3 w-3 transition-transform ${aiOpen ? 'rotate-180' : ''}`} />
+            </button>
+          )}
+        </DialogHeader>
+        {enablePhotoScan && aiOpen && (
+          <div id="ai-fill-panel" className="border-b bg-muted/20 px-6 py-4 space-y-3">
+            <p className="text-xs text-muted-foreground">Versteht Fotos, Dokumente und Text und füllt alles für dich aus</p>
             <div className="flex items-start gap-2 pl-0.5">
               <Checkbox
                 id="ai-use-personal-info"
@@ -376,207 +879,145 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
                 <IconSparkles className="h-3.5 w-3.5 mr-1.5" />Analysieren
               </Button>
             )}
-            <div className="flex justify-center pt-1">
-              <IconArrowBigDownLinesFilled className="h-8 w-8 text-muted-foreground/30" />
-            </div>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="ressource_datei_url">URL zur Ressource-Datei</Label>
-            <Input
-              id="ressource_datei_url"
-              value={fields.ressource_datei_url ?? ''}
-              onChange={e => setFields(f => ({ ...f, ressource_datei_url: e.target.value }))}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="ressource_datei">Datei zur Ressource hochladen</Label>
-            {fields.ressource_datei ? (
-              <div className="flex items-center gap-3 rounded-lg border p-2">
-                <div className="relative h-14 w-14 shrink-0 rounded-md bg-muted overflow-hidden">
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <IconFileText size={20} className="text-muted-foreground" />
+        <form onSubmit={handleSubmit} className="flex flex-1 flex-col min-h-0 min-w-0 max-sm:[&_input]:h-11">
+          <div className="flex-1 overflow-y-auto overflow-x-hidden px-6 py-4 space-y-4 min-w-0">
+            {(() => {
+              const renderField = (k: string) => {
+                const inlineHints = computedLayout.anchors[k] ?? [];
+                const refs = applookupRefs[k] ?? [];
+                return (
+                  <div key={k} className="space-y-1.5 min-w-0">
+                    {fieldBlocks[k]}
+                    {refs.map(({ lookupKey }) => {
+                      // Show the live numeric value the formula will pull from
+                      // the selected lookup target (e.g. "Monatspreis: 34,90 €"
+                      // under the Tarif combobox). Hidden while no lookup is
+                      // selected or the target field is non-numeric.
+                      const v = resolveApplookupRef(k, lookupKey, fields as Record<string, unknown>, computedContext);
+                      if (v === null) return null;
+                      const lbl = APPLOOKUP_LABELS[k]?.[lookupKey] ?? lookupKey;
+                      const text = formatSummaryValue(lookupKey, v);
+                      return (
+                        <div key={`alh-${k}-${lookupKey}`} className="flex items-center gap-1.5 pl-3 text-xs text-muted-foreground">
+                          <span className="text-primary/70">→</span>
+                          <span>{lbl}</span>
+                          <span className="ml-auto font-medium tabular-nums text-foreground">{text}</span>
+                        </div>
+                      );
+                    })}
+                    {inlineHints.map((cKey) => {
+                      const v = computedValues[cKey];
+                      const text = formatSummaryValue(cKey, v);
+                      if (text === '—') return null;
+                      return (
+                        <div key={cKey} className="flex items-center gap-1.5 pl-3 text-xs text-muted-foreground">
+                          <span className="text-primary/70">→</span>
+                          <span>{summaryLabel(cKey)}</span>
+                          <span className="ml-auto font-medium tabular-nums text-foreground">{text}</span>
+                        </div>
+                      );
+                    })}
                   </div>
-                  <img
-                    src={fields.ressource_datei}
-                    alt=""
-                    className="relative h-full w-full object-cover"
-                    onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                  />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm truncate text-foreground">{fields.ressource_datei.split("/").pop()}</p>
-                  <div className="flex gap-2 mt-1">
-                    <label
-                      className="text-xs text-primary hover:underline cursor-pointer"
-                    >
-                      Ändern
-                      <input
-                        type="file"
-                        accept="image/*,.pdf"
-                        className="hidden"
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          if (!file) return;
-                          try {
-                            const fileUrl = await uploadFile(file, file.name);
-                            setFields(f => ({ ...f, ressource_datei: fileUrl }));
-                          } catch (err) { console.error('Upload failed:', err); }
-                        }}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className="text-xs text-muted-foreground hover:text-destructive"
-                      onClick={() => setFields(f => ({ ...f, ressource_datei: undefined }))}
-                    >
-                      Entfernen
-                    </button>
+                );
+              };
+              return orderedFields.map((item, idx) => {
+                if (typeof item === 'string') return renderField(item);
+                const cols = item.cols ?? `repeat(${item.row.length}, minmax(0, 1fr))`;
+                return (
+                  <div key={`row-${idx}`} className="grid gap-3" style={{ gridTemplateColumns: cols }}>
+                    {item.row.map(renderField)}
                   </div>
-                </div>
+                );
+              });
+            })()}
+            {(computedLayout.aggregates.length > 0 || computedLayout.finalTotal) && (
+              <div className="mt-6 pt-4 border-t border-border space-y-1.5">
+                {computedLayout.aggregates.length > 0 && (
+                  <dl className="space-y-1.5 pb-2">
+                    {computedLayout.aggregates.map((k) => {
+                      const userVal = (fields as Record<string, unknown>)[k];
+                      const computed = computedValues[k];
+                      const v = userVal !== undefined && userVal !== null && userVal !== '' ? userVal : computed;
+                      return (
+                        <div key={k} className="flex justify-between items-baseline gap-3">
+                          <dt className="text-sm text-muted-foreground truncate">{summaryLabel(k)}</dt>
+                          <dd className="text-sm font-medium tabular-nums whitespace-nowrap">{formatSummaryValue(k, v)}</dd>
+                        </div>
+                      );
+                    })}
+                  </dl>
+                )}
+                {computedLayout.finalTotal && (() => {
+                  const k = computedLayout.finalTotal;
+                  const userVal = (fields as Record<string, unknown>)[k];
+                  const computed = computedValues[k];
+                  const v = userVal !== undefined && userVal !== null && userVal !== '' ? userVal : computed;
+                  // Innere Border nur wenn aggregates existieren — sonst hätten wir
+                  // zwei direkt aufeinanderfolgende Striche (Outer + Inner) mit nur
+                  // einer Aggregat-Zeile dazwischen → zu viel visuelles Rauschen.
+                  const sep = computedLayout.aggregates.length > 0 ? 'pt-3 border-t border-border' : 'pt-1';
+                  return (
+                    <div className={`flex justify-between items-baseline gap-3 ${sep}`}>
+                      <span className="text-base font-semibold text-foreground">{summaryLabel(k)}</span>
+                      <span className="text-lg font-bold tabular-nums whitespace-nowrap text-foreground">{formatSummaryValue(k, v)}</span>
+                    </div>
+                  );
+                })()}
               </div>
-            ) : (
-              <label
-                className="flex flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-muted-foreground/25 p-4 cursor-pointer hover:border-primary/50 hover:bg-muted/50 transition-colors"
-              >
-                <IconUpload size={20} className="text-muted-foreground" />
-                <span className="text-sm text-muted-foreground">Datei hochladen</span>
-                <input
-                  type="file"
-                  accept="image/*,.pdf"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    try {
-                      const fileUrl = await uploadFile(file, file.name);
-                      setFields(f => ({ ...f, ressource_datei: fileUrl }));
-                    } catch (err) { console.error('Upload failed:', err); }
-                  }}
-                />
-              </label>
+            )}
+            {showErrors && missingRequired.length > 0 && (
+              <p className="text-xs text-destructive flex items-center gap-1.5" role="alert">
+                <IconAlertCircle className="h-3.5 w-3.5 shrink-0" />
+                Bitte fülle die markierten Pflichtfelder aus.
+              </p>
+            )}
+            {recordId && (
+              <div className="pt-2 border-t border-border">
+                <AttachmentsSection appId={APP_IDS.RESSOURCEN_LINKS} recordId={recordId} />
+              </div>
             )}
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="ressource_kategorie">Kategorie auswählen</Label>
-            <Select
-              value={extractRecordId(fields.ressource_kategorie) ?? 'none'}
-              onValueChange={v => setFields(f => ({ ...f, ressource_kategorie: v === 'none' ? undefined : createRecordUrl(APP_IDS.KATEGORIEN, v) }))}
-            >
-              <SelectTrigger id="ressource_kategorie"><SelectValue placeholder="Auswählen..." /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">—</SelectItem>
-                {kategorienList.map(r => (
-                  <SelectItem key={r.record_id} value={r.record_id}>
-                    {r.fields.kategoriename ?? r.record_id}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="ressource_titel">Titel der Ressource</Label>
-            <Input
-              id="ressource_titel"
-              value={fields.ressource_titel ?? ''}
-              onChange={e => setFields(f => ({ ...f, ressource_titel: e.target.value }))}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="ressourcentyp">Ressourcentyp</Label>
-            <Select
-              value={lookupKey(fields.ressourcentyp) ?? 'none'}
-              onValueChange={v => setFields(f => ({ ...f, ressourcentyp: v === 'none' ? undefined : v as any }))}
-            >
-              <SelectTrigger id="ressourcentyp"><SelectValue placeholder="Auswählen..." /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">—</SelectItem>
-                <SelectItem value="artikel">📄 Artikel</SelectItem>
-                <SelectItem value="video">🎥 Video</SelectItem>
-                <SelectItem value="buch">📘 Buch</SelectItem>
-                <SelectItem value="website">🌐 Website</SelectItem>
-                <SelectItem value="paper">📑 Paper / Studie</SelectItem>
-                <SelectItem value="kurs">🎓 Online-Kurs</SelectItem>
-                <SelectItem value="podcast">🎙️ Podcast</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="ressource_url">URL / Link</Label>
-            <Input
-              id="ressource_url"
-              value={fields.ressource_url ?? ''}
-              onChange={e => setFields(f => ({ ...f, ressource_url: e.target.value }))}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="autor_quelle">Autor / Quelle</Label>
-            <Input
-              id="autor_quelle"
-              value={fields.autor_quelle ?? ''}
-              onChange={e => setFields(f => ({ ...f, autor_quelle: e.target.value }))}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="sprache">Sprache</Label>
-            <Select
-              value={lookupKey(fields.sprache) ?? 'none'}
-              onValueChange={v => setFields(f => ({ ...f, sprache: v === 'none' ? undefined : v as any }))}
-            >
-              <SelectTrigger id="sprache"><SelectValue placeholder="Auswählen..." /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">—</SelectItem>
-                <SelectItem value="deutsch">🇩🇪 Deutsch</SelectItem>
-                <SelectItem value="englisch">🇬🇧 Englisch</SelectItem>
-                <SelectItem value="andere">🌍 Andere</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="bewertung">Qualitätsbewertung</Label>
-            <Select
-              value={lookupKey(fields.bewertung) ?? 'none'}
-              onValueChange={v => setFields(f => ({ ...f, bewertung: v === 'none' ? undefined : v as any }))}
-            >
-              <SelectTrigger id="bewertung"><SelectValue placeholder="Auswählen..." /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">—</SelectItem>
-                <SelectItem value="grundlegend">⭐ Grundlegend – guter Einstieg</SelectItem>
-                <SelectItem value="empfehlenswert">⭐⭐ Empfehlenswert – solide Vertiefung</SelectItem>
-                <SelectItem value="hervorragend">⭐⭐⭐ Hervorragend – Pflichtlektüre</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="kostenlos">Kostenlos verfügbar</Label>
-            <div className="flex items-center gap-2 pt-1">
-              <Checkbox
-                id="kostenlos"
-                checked={!!fields.kostenlos}
-                onCheckedChange={(v) => setFields(f => ({ ...f, kostenlos: !!v }))}
-              />
-              <Label htmlFor="kostenlos" className="font-normal">Kostenlos verfügbar</Label>
+          {submitError && (
+            <div className="flex items-start gap-2 border-t border-destructive/20 bg-destructive/10 px-6 py-2.5 text-sm text-destructive" role="alert">
+              <IconAlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
+              <span className="min-w-0 break-words">{submitError}</span>
             </div>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="beschreibung_ressource">Kurzbeschreibung der Ressource</Label>
-            <Textarea
-              id="beschreibung_ressource"
-              value={fields.beschreibung_ressource ?? ''}
-              onChange={e => setFields(f => ({ ...f, beschreibung_ressource: e.target.value }))}
-              rows={3}
-            />
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>Abbrechen</Button>
-            <Button type="submit" disabled={saving}>
+          )}
+          <DialogFooter className="sticky bottom-0 border-t bg-background/95 backdrop-blur px-6 py-3 gap-2 max-sm:flex-row">
+            <Button type="button" variant="outline" onClick={onClose} className="max-sm:h-12 max-sm:flex-1 max-sm:text-base">Abbrechen</Button>
+            <Button
+              type="submit"
+              className="max-sm:h-12 max-sm:flex-1 max-sm:text-base"
+              disabled={saving || !isDirty || (showErrors && missingRequired.length > 0)}
+            >
               {saving ? 'Speichern...' : defaultValues ? 'Speichern' : 'Erstellen'}
             </Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
+    {createKategorienOpen && (
+      <KategorienDialog
+        open={createKategorienOpen}
+        onClose={() => setCreateKategorienOpen(false)}
+        onSubmit={async (newFields) => {
+          const result = await LivingAppsService.createKategorienEntry(newFields as any) as { id?: string };
+          if (result?.id) {
+            const newRec = { record_id: result.id, fields: newFields } as unknown as Kategorien;
+            setExtraKategorien(prev => [...prev, newRec]);
+            const url = createRecordUrl(APP_IDS.KATEGORIEN, result.id);
+            setFields(prev => ({ ...prev, [createKategorienField]: url } as any));
+          }
+          setCreateKategorienOpen(false);
+        }}
+        defaultValues={createKategorienInitial
+          ? ({ kategoriename: createKategorienInitial } as any)
+          : undefined}
+      />
+    )}
+    </>
   );
 }

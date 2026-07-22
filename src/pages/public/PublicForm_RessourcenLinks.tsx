@@ -137,20 +137,22 @@ export default function PublicFormRessourcenLinks() {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="ressource_titel">Titel der Ressource</Label>
+            <Label htmlFor="ressource_titel">Titel der Ressource *</Label>
             <Input
               id="ressource_titel"
+              placeholder=""
               value={fields.ressource_titel ?? ''}
               onChange={e => setFields(f => ({ ...f, ressource_titel: e.target.value }))}
+              required
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="ressourcentyp">Ressourcentyp</Label>
+            <Label htmlFor="ressourcentyp">Ressourcentyp *</Label>
             <Select
-              value={lookupKey(fields.ressourcentyp) ?? 'none'}
+              value={lookupKey(fields.ressourcentyp) ?? ''}
               onValueChange={v => setFields(f => ({ ...f, ressourcentyp: v === 'none' ? undefined : v as any }))}
             >
-              <SelectTrigger id="ressourcentyp"><SelectValue placeholder="Auswählen..." /></SelectTrigger>
+              <SelectTrigger id="ressourcentyp" className="max-sm:h-11"><SelectValue placeholder="" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">—</SelectItem>
                 <SelectItem value="artikel">📄 Artikel</SelectItem>
@@ -175,39 +177,98 @@ export default function PublicFormRessourcenLinks() {
             <Label htmlFor="autor_quelle">Autor / Quelle</Label>
             <Input
               id="autor_quelle"
+              placeholder=""
               value={fields.autor_quelle ?? ''}
               onChange={e => setFields(f => ({ ...f, autor_quelle: e.target.value }))}
             />
           </div>
           <div className="space-y-2">
             <Label htmlFor="sprache">Sprache</Label>
-            <Select
-              value={lookupKey(fields.sprache) ?? 'none'}
-              onValueChange={v => setFields(f => ({ ...f, sprache: v === 'none' ? undefined : v as any }))}
-            >
-              <SelectTrigger id="sprache"><SelectValue placeholder="Auswählen..." /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">—</SelectItem>
-                <SelectItem value="deutsch">🇩🇪 Deutsch</SelectItem>
-                <SelectItem value="englisch">🇬🇧 Englisch</SelectItem>
-                <SelectItem value="andere">🌍 Andere</SelectItem>
-              </SelectContent>
-            </Select>
+            <div role="radiogroup" className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={lookupKey(fields.sprache) === 'deutsch'}
+                onClick={() => setFields(f => ({ ...f, sprache: (lookupKey(f.sprache) === 'deutsch' ? undefined : 'deutsch') as any }))}
+                className={`inline-flex items-center justify-center min-h-9 max-sm:min-h-11 max-sm:px-4 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                  lookupKey(fields.sprache) === 'deutsch'
+                    ? 'bg-foreground text-background border-foreground'
+                    : 'bg-background text-foreground border-input hover:bg-accent'
+                }`}
+              >
+                🇩🇪 Deutsch
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={lookupKey(fields.sprache) === 'englisch'}
+                onClick={() => setFields(f => ({ ...f, sprache: (lookupKey(f.sprache) === 'englisch' ? undefined : 'englisch') as any }))}
+                className={`inline-flex items-center justify-center min-h-9 max-sm:min-h-11 max-sm:px-4 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                  lookupKey(fields.sprache) === 'englisch'
+                    ? 'bg-foreground text-background border-foreground'
+                    : 'bg-background text-foreground border-input hover:bg-accent'
+                }`}
+              >
+                🇬🇧 Englisch
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={lookupKey(fields.sprache) === 'andere'}
+                onClick={() => setFields(f => ({ ...f, sprache: (lookupKey(f.sprache) === 'andere' ? undefined : 'andere') as any }))}
+                className={`inline-flex items-center justify-center min-h-9 max-sm:min-h-11 max-sm:px-4 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                  lookupKey(fields.sprache) === 'andere'
+                    ? 'bg-foreground text-background border-foreground'
+                    : 'bg-background text-foreground border-input hover:bg-accent'
+                }`}
+              >
+                🌍 Andere
+              </button>
+            </div>
           </div>
           <div className="space-y-2">
             <Label htmlFor="bewertung">Qualitätsbewertung</Label>
-            <Select
-              value={lookupKey(fields.bewertung) ?? 'none'}
-              onValueChange={v => setFields(f => ({ ...f, bewertung: v === 'none' ? undefined : v as any }))}
-            >
-              <SelectTrigger id="bewertung"><SelectValue placeholder="Auswählen..." /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">—</SelectItem>
-                <SelectItem value="grundlegend">⭐ Grundlegend – guter Einstieg</SelectItem>
-                <SelectItem value="empfehlenswert">⭐⭐ Empfehlenswert – solide Vertiefung</SelectItem>
-                <SelectItem value="hervorragend">⭐⭐⭐ Hervorragend – Pflichtlektüre</SelectItem>
-              </SelectContent>
-            </Select>
+            <div role="radiogroup" className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={lookupKey(fields.bewertung) === 'grundlegend'}
+                onClick={() => setFields(f => ({ ...f, bewertung: (lookupKey(f.bewertung) === 'grundlegend' ? undefined : 'grundlegend') as any }))}
+                className={`inline-flex items-center justify-center min-h-9 max-sm:min-h-11 max-sm:px-4 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                  lookupKey(fields.bewertung) === 'grundlegend'
+                    ? 'bg-foreground text-background border-foreground'
+                    : 'bg-background text-foreground border-input hover:bg-accent'
+                }`}
+              >
+                ⭐ Grundlegend – guter Einstieg
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={lookupKey(fields.bewertung) === 'empfehlenswert'}
+                onClick={() => setFields(f => ({ ...f, bewertung: (lookupKey(f.bewertung) === 'empfehlenswert' ? undefined : 'empfehlenswert') as any }))}
+                className={`inline-flex items-center justify-center min-h-9 max-sm:min-h-11 max-sm:px-4 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                  lookupKey(fields.bewertung) === 'empfehlenswert'
+                    ? 'bg-foreground text-background border-foreground'
+                    : 'bg-background text-foreground border-input hover:bg-accent'
+                }`}
+              >
+                ⭐⭐ Empfehlenswert – solide Vertiefung
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={lookupKey(fields.bewertung) === 'hervorragend'}
+                onClick={() => setFields(f => ({ ...f, bewertung: (lookupKey(f.bewertung) === 'hervorragend' ? undefined : 'hervorragend') as any }))}
+                className={`inline-flex items-center justify-center min-h-9 max-sm:min-h-11 max-sm:px-4 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                  lookupKey(fields.bewertung) === 'hervorragend'
+                    ? 'bg-foreground text-background border-foreground'
+                    : 'bg-background text-foreground border-input hover:bg-accent'
+                }`}
+              >
+                ⭐⭐⭐ Hervorragend – Pflichtlektüre
+              </button>
+            </div>
           </div>
           <div className="space-y-2">
             <Label htmlFor="kostenlos">Kostenlos verfügbar</Label>
@@ -224,6 +285,7 @@ export default function PublicFormRessourcenLinks() {
             <Label htmlFor="beschreibung_ressource">Kurzbeschreibung der Ressource</Label>
             <Textarea
               id="beschreibung_ressource"
+              placeholder=""
               value={fields.beschreibung_ressource ?? ''}
               onChange={e => setFields(f => ({ ...f, beschreibung_ressource: e.target.value }))}
               rows={3}

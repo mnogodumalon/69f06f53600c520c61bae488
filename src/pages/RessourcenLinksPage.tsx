@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { LivingAppsService, extractRecordId, createRecordUrl } from '@/services/livingAppsService';
 import type { RessourcenLinks, Kategorien } from '@/types/app';
 import { APP_IDS } from '@/types/app';
@@ -11,19 +12,18 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { IconPencil, IconTrash, IconPlus, IconSearch, IconArrowsUpDown, IconArrowUp, IconArrowDown, IconFileText } from '@tabler/icons-react';
 import { RessourcenLinksDialog } from '@/components/dialogs/RessourcenLinksDialog';
-import { RessourcenLinksViewDialog } from '@/components/dialogs/RessourcenLinksViewDialog';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { PageShell } from '@/components/PageShell';
 import { AI_PHOTO_SCAN, AI_PHOTO_LOCATION } from '@/config/ai-features';
 
 export default function RessourcenLinksPage() {
+  const navigate = useNavigate();
   const [records, setRecords] = useState<RessourcenLinks[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<RessourcenLinks | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<RessourcenLinks | null>(null);
-  const [viewingRecord, setViewingRecord] = useState<RessourcenLinks | null>(null);
   const [sortKey, setSortKey] = useState('');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [kategorienList, setKategorienList] = useState<Kategorien[]>([]);
@@ -204,7 +204,7 @@ export default function RessourcenLinksPage() {
           </TableHeader>
           <TableBody>
             {sortRecords(filtered).map(record => (
-              <TableRow key={record.record_id} className="hover:bg-muted/50 transition-colors cursor-pointer" onClick={(e) => { if ((e.target as HTMLElement).closest('button, [role="checkbox"]')) return; setViewingRecord(record); }}>
+              <TableRow key={record.record_id} className="hover:bg-muted/50 transition-colors cursor-pointer" onClick={(e) => { if ((e.target as HTMLElement).closest('button, [role="checkbox"]')) return; navigate(`/ressourcen-links/${record.record_id}`); }}>
                 <TableCell>{record.fields.ressource_datei_url ?? '—'}</TableCell>
                 <TableCell>{record.fields.ressource_datei ? <div className="relative h-8 w-8 rounded bg-muted overflow-hidden"><div className="absolute inset-0 flex items-center justify-center"><IconFileText size={14} className="text-muted-foreground" /></div><img src={record.fields.ressource_datei} alt="" className="relative h-full w-full object-cover" onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} /></div> : '—'}</TableCell>
                 <TableCell><span className="inline-flex items-center bg-secondary border border-[#bfdbfe] text-[#2563eb] rounded-[10px] px-2 py-1 text-sm font-medium">{getKategorienDisplayName(record.fields.ressource_kategorie)}</span></TableCell>
@@ -244,6 +244,7 @@ export default function RessourcenLinksPage() {
         onClose={() => { setDialogOpen(false); setEditingRecord(null); }}
         onSubmit={editingRecord ? handleUpdate : handleCreate}
         defaultValues={editingRecord?.fields}
+        recordId={editingRecord?.record_id}
         kategorienList={kategorienList}
         enablePhotoScan={AI_PHOTO_SCAN['RessourcenLinks']}
         enablePhotoLocation={AI_PHOTO_LOCATION['RessourcenLinks']}
@@ -257,13 +258,6 @@ export default function RessourcenLinksPage() {
         description="Soll dieser Eintrag wirklich gelöscht werden? Diese Aktion kann nicht rückgängig gemacht werden."
       />
 
-      <RessourcenLinksViewDialog
-        open={!!viewingRecord}
-        onClose={() => setViewingRecord(null)}
-        record={viewingRecord}
-        onEdit={(r) => { setViewingRecord(null); setEditingRecord(r); }}
-        kategorienList={kategorienList}
-      />
     </PageShell>
   );
 }

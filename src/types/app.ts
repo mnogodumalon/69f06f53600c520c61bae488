@@ -3,6 +3,24 @@
 export type LookupValue = { key: string; label: string };
 export type GeoLocation = { lat: number; long: number; info?: string };
 
+export type AttachmentType = 'file' | 'note' | 'url' | 'json';
+export interface Attachment {
+  id: string;
+  type: AttachmentType;
+  label: string | null;
+  value: string | null;
+  active: boolean;
+  createdat?: string | null;
+  updatedat?: string | null;
+}
+
+export interface AttachmentInput {
+  type: AttachmentType;
+  label?: string;
+  value: string;
+  active?: boolean;
+}
+
 export interface RessourcenLinks {
   record_id: string;
   createdat: string;
@@ -51,7 +69,7 @@ export const LOOKUP_OPTIONS: Record<string, Record<string, {key: string, label: 
   },
   'kategorien': {
     themenbereich: [{ key: "grundlagen", label: "Grundlagen & Theorie" }, { key: "methoden", label: "Methoden & Algorithmen" }, { key: "anwendungen", label: "Anwendungsgebiete" }, { key: "ethik", label: "Ethik & Gesellschaft" }, { key: "infrastruktur", label: "Infrastruktur & Tools" }, { key: "daten", label: "Daten & Datenverarbeitung" }, { key: "uebersichten", label: "Übersichten" }, { key: "empfehlungen", label: "Empfehlungen" }, { key: "presse_artikel", label: "Presse Artikel" }],
-    farbe: [{ key: "blau", label: "🔵 Blau" }, { key: "gruen", label: "🟢 Grün" }, { key: "orange", label: "🟠 Orange" }, { key: "rot", label: "🔴 Rot" }, { key: "lila", label: "🟣 Lila" }, { key: "tuerkis", label: "🩵 Türkis" }, { key: "gelb", label: "🟡 Gelb" }, { key: "flamingo", label: "⚪️ Grau" }, { key: "braun", label: "🟤 Braun" }],
+    farbe: [{ key: "blau", label: "🔵 Blau" }, { key: "gruen", label: "🟢 Grün" }, { key: "orange", label: "🟠 Orange" }, { key: "rot", label: "🔴 Rot" }, { key: "lila", label: "🟣 Lila" }, { key: "gelb", label: "🟡 Gelb" }, { key: "flamingo", label: "⚪️ Grau" }, { key: "braun", label: "🟤 Braun" }, { key: "blauer_diamant", label: " 🔷  Blauer Diamant" }, { key: "tuerkis", label: "🩵 Türkis" }, { key: "schwarzes_hersz", label: "🖤 Schwarzes Herz" }, { key: "rotes_dreieck", label: "🔺Rotes Dreieck" }],
   },
 };
 
@@ -78,6 +96,9 @@ export const FIELD_TYPES: Record<string, Record<string, string>> = {
     'beschreibung_kategorie': 'string/textarea',
     'kategorie_datei_url': 'string/url',
   },
+};
+
+export const HUB_TOPOLOGY: Record<string, { field: string; entity: string }[]> = {
 };
 
 type StripLookup<T> = {

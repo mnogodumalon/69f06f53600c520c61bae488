@@ -8,7 +8,9 @@ import { Layout } from '@/components/Layout';
 import DashboardOverview from '@/pages/DashboardOverview';
 import AdminPage from '@/pages/AdminPage';
 import RessourcenLinksPage from '@/pages/RessourcenLinksPage';
+import RessourcenLinksDetailPage from '@/pages/RessourcenLinksDetailPage';
 import KategorienPage from '@/pages/KategorienPage';
+import KategorienDetailPage from '@/pages/KategorienDetailPage';
 import PublicFormRessourcenLinks from '@/pages/public/PublicForm_RessourcenLinks';
 import PublicFormKategorien from '@/pages/public/PublicForm_Kategorien';
 // <public:imports>
@@ -30,7 +32,9 @@ export default function App() {
               <Route element={<Layout />}>
                 <Route index element={<DashboardOverview />} />
                 <Route path="ressourcen-links" element={<RessourcenLinksPage />} />
+                <Route path="ressourcen-links/:id" element={<RessourcenLinksDetailPage />} />
                 <Route path="kategorien" element={<KategorienPage />} />
+                <Route path="kategorien/:id" element={<KategorienDetailPage />} />
                 <Route path="admin" element={<AdminPage />} />
                 {/* <custom:routes> */}
                 {/* </custom:routes> */}

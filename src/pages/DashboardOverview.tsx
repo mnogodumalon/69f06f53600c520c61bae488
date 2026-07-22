@@ -596,6 +596,7 @@ export default function DashboardOverview() {
           fetchAll();
         }}
         defaultValues={editKategorie?.fields}
+        recordId={editKategorie?.record_id}
         enablePhotoScan={AI_PHOTO_SCAN['Kategorien']}
       />
 
@@ -612,6 +613,7 @@ export default function DashboardOverview() {
           fetchAll();
         }}
         defaultValues={editRessource?.fields}
+        recordId={editRessource?.record_id}
         kategorienList={kategorien}
         enablePhotoScan={AI_PHOTO_SCAN['RessourcenLinks']}
       />
