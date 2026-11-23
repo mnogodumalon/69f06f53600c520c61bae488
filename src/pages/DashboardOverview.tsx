@@ -17,6 +17,7 @@ import {
   IconExternalLink, IconBook, IconCategory, IconX,
   IconStarFilled, IconDownload, IconFile, IconPaperclip,
 } from '@tabler/icons-react';
+import { tx } from '@/i18n';
 
 const APPGROUP_ID = '69f06f53600c520c61bae488';
 const REPAIR_ENDPOINT = '/claude/build/repair';
@@ -158,33 +159,33 @@ export default function DashboardOverview() {
       {/* KPI Row */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <StatCard
-          title="Kategorien"
+          title={tx('Kategorien')}
           value={String(kategorien.length)}
-          description="Wissensbereiche"
+          description={tx('Wissensbereiche')}
           icon={<IconCategory size={18} className="text-muted-foreground" />}
         />
         <StatCard
-          title="Ressourcen"
+          title={tx('Ressourcen')}
           value={String(ressourcenLinks.length)}
-          description="Einträge gesamt"
+          description={tx('Einträge gesamt')}
           icon={<IconBook size={18} className="text-muted-foreground" />}
         />
         <StatCard
-          title="1 Stern"
+          title={tx('1 Stern')}
           value={String(bewertungCounts.grundlegend)}
-          description="Grundlegend"
+          description={tx('Grundlegend')}
           icon={<IconStarFilled size={18} className="text-amber-400" />}
         />
         <StatCard
-          title="2 Sterne"
+          title={tx('2 Sterne')}
           value={String(bewertungCounts.empfehlenswert)}
-          description="Empfehlenswert"
+          description={tx('Empfehlenswert')}
           icon={<IconStarFilled size={18} className="text-amber-500" />}
         />
         <StatCard
-          title="3 Sterne"
+          title={tx('3 Sterne')}
           value={String(bewertungCounts.hervorragend)}
-          description="Hervorragend"
+          description={tx('Hervorragend')}
           icon={<IconStarFilled size={18} className="text-amber-600" />}
         />
       </div>
@@ -195,22 +196,22 @@ export default function DashboardOverview() {
         {/* Kategorien Panel */}
         <div className="lg:col-span-2 space-y-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <h2 className="font-semibold text-foreground text-base">Kategorien</h2>
+            <h2 className="font-semibold text-foreground text-base">{tx('Kategorien')}</h2>
             <Button
               size="sm"
               onClick={() => { setEditKategorie(null); setKategorieDialogOpen(true); }}
               className="shrink-0"
             >
               <IconPlus size={14} className="mr-1 shrink-0" />
-              <span className="hidden sm:inline">Neue Kategorie</span>
-              <span className="sm:hidden">Neu</span>
+              <span className="hidden sm:inline">{tx('Neue Kategorie')}</span>
+              <span className="sm:hidden">{tx('Neu')}</span>
             </Button>
           </div>
 
           <div className="relative">
             <IconSearch size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground shrink-0" />
             <Input
-              placeholder="Kategorien suchen..."
+              placeholder={tx('Kategorien suchen...')}
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               className="pl-8 h-8 text-sm"
@@ -227,7 +228,7 @@ export default function DashboardOverview() {
             }`}
           >
             <span className="text-base">📚</span>
-            <span className="flex-1 truncate font-medium">Alle Ressourcen</span>
+            <span className="flex-1 truncate font-medium">{tx('Alle Ressourcen')}</span>
             <span className={`text-xs px-1.5 py-0.5 rounded-md font-medium ${
               selectedKategorie === null ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-muted text-muted-foreground'
             }`}>
@@ -238,7 +239,7 @@ export default function DashboardOverview() {
           <div className="space-y-2 max-h-[calc(100vh-22rem)] overflow-y-auto pr-1">
             {filteredKategorien.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground text-sm">
-                {searchQuery ? 'Keine Kategorien gefunden.' : 'Noch keine Kategorien vorhanden.'}
+                {searchQuery ? tx('Keine Kategorien gefunden.') : tx('Noch keine Kategorien vorhanden.')}
               </div>
             ) : (
               filteredKategorien.map(kat => {
@@ -278,14 +279,14 @@ export default function DashboardOverview() {
                         <button
                           className="p-1 rounded-lg hover:bg-background/60 text-muted-foreground hover:text-foreground transition-colors"
                           onClick={() => { setEditKategorie(kat); setKategorieDialogOpen(true); }}
-                          title="Bearbeiten"
+                          title={tx('Bearbeiten')}
                         >
                           <IconPencil size={13} />
                         </button>
                         <button
                           className="p-1 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
                           onClick={() => setDeleteKategorie(kat)}
-                          title="Löschen"
+                          title={tx('Löschen')}
                         >
                           <IconTrash size={13} />
                         </button>
@@ -310,13 +311,13 @@ export default function DashboardOverview() {
               <h2 className="font-semibold text-foreground text-base truncate">
                 {selectedKategorie
                   ? <><span className="mr-1">{selectedKategorie.fields.icon_emoji || '📁'}</span>{selectedKategorie.fields.kategoriename}</>
-                  : 'Alle Ressourcen'}
+                  : tx('Alle Ressourcen')}
               </h2>
               {selectedKategorie && (
                 <button
                   onClick={() => { setSelectedKategorie(null); setSelectedRessource(null); }}
                   className="p-0.5 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors shrink-0"
-                  title="Filter aufheben"
+                  title={tx('Filter aufheben')}
                 >
                   <IconX size={14} />
                 </button>
@@ -328,15 +329,15 @@ export default function DashboardOverview() {
               className="shrink-0"
             >
               <IconPlus size={14} className="mr-1 shrink-0" />
-              <span className="hidden sm:inline">Neue Ressource</span>
-              <span className="sm:hidden">Neu</span>
+              <span className="hidden sm:inline">{tx('Neue Ressource')}</span>
+              <span className="sm:hidden">{tx('Neu')}</span>
             </Button>
           </div>
 
           <div className="relative">
             <IconSearch size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground shrink-0" />
             <Input
-              placeholder="Ressourcen durchsuchen..."
+              placeholder={tx('Ressourcen durchsuchen...')}
               value={ressourceSearch}
               onChange={e => setRessourceSearch(e.target.value)}
               className="pl-8 h-8 text-sm"
@@ -367,17 +368,17 @@ export default function DashboardOverview() {
                 <IconBook size={40} stroke={1.5} className="text-muted-foreground/50" />
                 <span>
                   {ressourceSearch
-                    ? 'Keine Ressourcen für diese Suche gefunden.'
+                    ? tx('Keine Ressourcen für diese Suche gefunden.')
                     : selectedKategorie
-                    ? 'Noch keine Ressourcen in dieser Kategorie.'
-                    : 'Noch keine Ressourcen vorhanden.'}
+                    ? tx('Noch keine Ressourcen in dieser Kategorie.')
+                    : tx('Noch keine Ressourcen vorhanden.')}
                 </span>
                 <Button
                   size="sm"
                   variant="outline"
                   onClick={() => { setEditRessource(null); setRessourceDialogOpen(true); }}
                 >
-                  <IconPlus size={14} className="mr-1" /> Erste Ressource hinzufügen
+                  <IconPlus size={14} className="mr-1" /> {tx('Erste Ressource hinzufügen')}
                 </Button>
               </div>
             ) : (
@@ -401,7 +402,7 @@ export default function DashboardOverview() {
                           <span className="font-medium text-sm truncate">{res.fields.ressource_titel || '—'}</span>
                           {res.fields.kostenlos && (
                             <Badge variant="secondary" className="text-xs px-1.5 py-0 shrink-0 bg-green-500/10 text-green-700 border-green-500/20">
-                              Kostenlos
+                              {tx('Kostenlos')}
                             </Badge>
                           )}
                         </div>
@@ -431,7 +432,7 @@ export default function DashboardOverview() {
                             target="_blank"
                             rel="noopener noreferrer"
                             className="p-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
-                            title="Link öffnen"
+                            title={tx('Link öffnen')}
                           >
                             <IconExternalLink size={13} />
                           </a>
@@ -439,14 +440,14 @@ export default function DashboardOverview() {
                         <button
                           className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
                           onClick={() => { setEditRessource(res); setRessourceDialogOpen(true); }}
-                          title="Bearbeiten"
+                          title={tx('Bearbeiten')}
                         >
                           <IconPencil size={13} />
                         </button>
                         <button
                           className="p-1.5 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
                           onClick={() => setDeleteRessource(res)}
-                          title="Löschen"
+                          title={tx('Löschen')}
                         >
                           <IconTrash size={13} />
                         </button>
@@ -482,7 +483,7 @@ export default function DashboardOverview() {
                 <button
                   onClick={() => setSelectedRessource(null)}
                   className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors shrink-0"
-                  title="Schließen"
+                  title={tx('Schließen')}
                 >
                   <IconX size={14} />
                 </button>
@@ -491,7 +492,7 @@ export default function DashboardOverview() {
               {/* Anhänge */}
               <div className="p-4 space-y-2.5">
                 <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                  <IconPaperclip size={12} className="shrink-0" />Anhänge
+                  <IconPaperclip size={12} className="shrink-0" />{tx('Anhänge')}
                 </h4>
 
                 {detailRessource.fields.ressource_datei_url ? (
@@ -506,9 +507,9 @@ export default function DashboardOverview() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-foreground truncate">
-                        {detailRessource.fields.ressource_datei || 'Datei öffnen'}
+                        {detailRessource.fields.ressource_datei || tx('Datei öffnen')}
                       </p>
-                      <p className="text-xs text-muted-foreground">Anhang herunterladen</p>
+                      <p className="text-xs text-muted-foreground">{tx('Anhang herunterladen')}</p>
                     </div>
                     <IconDownload size={14} className="text-muted-foreground shrink-0" />
                   </a>
@@ -523,7 +524,7 @@ export default function DashboardOverview() {
                       <IconExternalLink size={16} className="text-primary" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-foreground truncate">Externer Link</p>
+                      <p className="text-sm font-medium text-foreground truncate">{tx('Externer Link')}</p>
                       <p className="text-xs text-muted-foreground truncate">{detailRessource.fields.ressource_url}</p>
                     </div>
                     <IconExternalLink size={14} className="text-muted-foreground shrink-0" />
@@ -531,7 +532,7 @@ export default function DashboardOverview() {
                 ) : (
                   <div className="flex items-center gap-2 p-3 bg-muted/30 rounded-lg">
                     <IconFile size={14} className="text-muted-foreground shrink-0" />
-                    <span className="text-sm text-muted-foreground">Kein Anhang vorhanden</span>
+                    <span className="text-sm text-muted-foreground">{tx('Kein Anhang vorhanden')}</span>
                   </div>
                 )}
               </div>
@@ -539,7 +540,7 @@ export default function DashboardOverview() {
               {/* Beschreibung */}
               {detailRessource.fields.beschreibung_ressource && (
                 <div className="px-4 pb-3 space-y-1.5">
-                  <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Beschreibung</h4>
+                  <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">{tx('Beschreibung')}</h4>
                   <p className="text-sm text-foreground leading-relaxed">{detailRessource.fields.beschreibung_ressource}</p>
                 </div>
               )}
@@ -554,7 +555,7 @@ export default function DashboardOverview() {
                 )}
                 {detailRessource.fields.kostenlos && (
                   <Badge variant="secondary" className="text-xs bg-green-500/10 text-green-700 border-green-500/20">
-                    Kostenlos
+                    {tx('Kostenlos')}
                   </Badge>
                 )}
               </div>
@@ -567,7 +568,7 @@ export default function DashboardOverview() {
                   className="flex-1"
                   onClick={() => { setEditRessource(detailRessource); setRessourceDialogOpen(true); }}
                 >
-                  <IconPencil size={13} className="mr-1 shrink-0" />Bearbeiten
+                  <IconPencil size={13} className="mr-1 shrink-0" />{tx('Bearbeiten')}
                 </Button>
                 <Button
                   size="sm"
@@ -621,15 +622,15 @@ export default function DashboardOverview() {
       {/* Confirm Dialogs */}
       <ConfirmDialog
         open={!!deleteKategorie}
-        title="Kategorie löschen"
-        description={`Soll "${deleteKategorie?.fields.kategoriename}" wirklich gelöscht werden?`}
+        title={tx('Kategorie löschen')}
+        description={tx`Soll "${deleteKategorie?.fields.kategoriename}" wirklich gelöscht werden?`}
         onConfirm={handleDeleteKategorie}
         onClose={() => setDeleteKategorie(null)}
       />
       <ConfirmDialog
         open={!!deleteRessource}
-        title="Ressource löschen"
-        description={`Soll "${deleteRessource?.fields.ressource_titel}" wirklich gelöscht werden?`}
+        title={tx('Ressource löschen')}
+        description={tx`Soll "${deleteRessource?.fields.ressource_titel}" wirklich gelöscht werden?`}
         onConfirm={handleDeleteRessource}
         onClose={() => setDeleteRessource(null)}
       />
@@ -667,7 +668,7 @@ function DashboardError({ error, onRetry }: { error: Error; onRetry: () => void 
 
   const handleRepair = async () => {
     setRepairing(true);
-    setRepairStatus('Reparatur wird gestartet...');
+    setRepairStatus(tx('Reparatur wird gestartet...'));
     setRepairFailed(false);
 
     const errorContext = JSON.stringify({
@@ -712,7 +713,7 @@ function DashboardError({ error, onRetry }: { error: Error; onRetry: () => void 
             setRepairDone(true);
             setRepairing(false);
           }
-          if (content.startsWith('[ERROR]') && !content.includes('Dashboard-Links')) {
+          if (content.startsWith('[ERROR]') && !content.includes('Dashboard-Links')) { /* i18n-exempt */
             setRepairFailed(true);
           }
         }
@@ -730,11 +731,11 @@ function DashboardError({ error, onRetry }: { error: Error; onRetry: () => void 
           <IconCheck size={22} className="text-green-500" />
         </div>
         <div className="text-center">
-          <h3 className="font-semibold text-foreground mb-1">Dashboard repariert</h3>
-          <p className="text-sm text-muted-foreground max-w-xs">Das Problem wurde behoben. Bitte laden Sie die Seite neu.</p>
+          <h3 className="font-semibold text-foreground mb-1">{tx('Dashboard repariert')}</h3>
+          <p className="text-sm text-muted-foreground max-w-xs">{tx('Das Problem wurde behoben. Bitte laden Sie die Seite neu.')}</p>
         </div>
         <Button size="sm" onClick={() => window.location.reload()}>
-          <IconRefresh size={14} className="mr-1" />Neu laden
+          <IconRefresh size={14} className="mr-1" />{tx('Neu laden')}
         </Button>
       </div>
     );
@@ -746,21 +747,21 @@ function DashboardError({ error, onRetry }: { error: Error; onRetry: () => void 
         <IconAlertCircle size={22} className="text-destructive" />
       </div>
       <div className="text-center">
-        <h3 className="font-semibold text-foreground mb-1">Fehler beim Laden</h3>
+        <h3 className="font-semibold text-foreground mb-1">{tx('Fehler beim Laden')}</h3>
         <p className="text-sm text-muted-foreground max-w-xs">
           {repairing ? repairStatus : error.message}
         </p>
       </div>
       <div className="flex gap-2">
-        <Button variant="outline" size="sm" onClick={onRetry} disabled={repairing}>Erneut versuchen</Button>
+        <Button variant="outline" size="sm" onClick={onRetry} disabled={repairing}>{tx('Erneut versuchen')}</Button>
         <Button size="sm" onClick={handleRepair} disabled={repairing}>
           {repairing
             ? <span className="inline-block w-3.5 h-3.5 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin mr-1" />
             : <IconTool size={14} className="mr-1" />}
-          {repairing ? 'Reparatur läuft...' : 'Dashboard reparieren'}
+          {repairing ? tx('Reparatur läuft...') : tx('Dashboard reparieren')}
         </Button>
       </div>
-      {repairFailed && <p className="text-sm text-destructive">Automatische Reparatur fehlgeschlagen. Bitte kontaktieren Sie den Support.</p>}
+      {repairFailed && <p className="text-sm text-destructive">{tx('Automatische Reparatur fehlgeschlagen. Bitte kontaktieren Sie den Support.')}</p>}
     </div>
   );
 }

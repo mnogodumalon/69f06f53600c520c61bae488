@@ -1,3 +1,17 @@
+/**
+ * KategorienDialog — pre-generated create/edit dialog for Kategorien.
+ *
+ * Props: open, onClose, onSubmit(fields) => Promise<void>, defaultValues?,
+ * recordId? (pass when EDITING — enables the attachments section),
+ * enablePhotoScan?, enablePhotoLocation?.
+ *
+ * defaultValues is SHAPE-TOLERANT and its prop type is the EXPORTED
+ * KategorienDialogDefaults — NOT the entity field type: lookup fields accept
+ * the bare KEY string (or LookupValue), applookup fields the bare record id
+ * (or record URL); the dialog normalizes. Type prefill STATE with the export:
+ *  ❌ useState<Partial<Kategorien['fields']>>({ … })   // LookupValue fields reject string prefills (TS2322)
+ *  ✓ useState<KategorienDialogDefaults | undefined>(undefined)
+ */
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import type { Kategorien, LookupValue } from '@/types/app';
 import { APP_IDS, LOOKUP_OPTIONS } from '@/types/app';
@@ -13,6 +27,8 @@ import type { ComputedContext } from '@/config/form-enhancements/types';
 import { applyFieldOrder, flattenFieldOrder, applyDefaults, evalComputed, numberInputProps, clampNumberValue, classifyComputed, extractApplookupRefs, mergeApplookupRefs, resolveApplookupRef } from '@/config/form-enhancements/types';
 import { formEnhancements, computedDeps, computedApplookupRefs } from '@/config/form-enhancements/Kategorien';
 import { AttachmentsSection } from '@/components/AttachmentsSection';
+import { requiredMessage } from '@/lib/journey/messages';
+import { t, appLabel, fieldLabel, lookupLabel, localeTag, CURRENCY } from '@/i18n';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Select, SelectContent, SelectItem,
@@ -23,6 +39,12 @@ import { IconAlertCircle, IconCamera, IconChevronDown, IconCircleCheck, IconClip
 import { fileToDataUri, extractFromInput, extractPhotoMeta, reverseGeocode, dataUriToBlob } from '@/lib/ai';
 import { lookupKey } from '@/lib/formatters';
 
+/** Widened prefill type for KategorienDialog.defaultValues — see file header. */
+export type KategorienDialogDefaults = Omit<Kategorien['fields'], 'themenbereich' | 'farbe'> & {
+    themenbereich?: LookupValue | string;
+    farbe?: LookupValue | string;
+  };
+
 interface KategorienDialogProps {
   open: boolean;
   onClose: () => void;
@@ -30,10 +52,7 @@ interface KategorienDialogProps {
   /** SHAPE-TOLERANT: lookup fields accept the bare key (string) or the
    *  LookupValue object; applookup fields the bare record id or the full
    *  record URL — the dialog normalizes both. */
-  defaultValues?: Omit<Kategorien['fields'], 'themenbereich' | 'farbe'> & {
-    themenbereich?: LookupValue | string;
-    farbe?: LookupValue | string;
-  };
+  defaultValues?: KategorienDialogDefaults;
   /** Record id when editing — enables the attachments section. Omit on create. */
   recordId?: string;
   enablePhotoScan?: boolean;
@@ -75,6 +94,8 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
       return true;
     }
   }, [fields, normalizedDefaults]);
+  // Fields the plan assigns to a tool (empty without a plan).
+  const SYSTEM_ASSIGNED: string[] = [];
   const [showErrors, setShowErrors] = useState(false);
   const REQUIRED_FIELDS = ['kategoriename', 'themenbereich', 'farbe'] as const;
   const missingRequired = REQUIRED_FIELDS.filter(k => {
@@ -187,7 +208,7 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
       await onSubmit(clean as Kategorien['fields']);
       onClose();
     } catch (err) {
-      setSubmitError(err instanceof Error && err.message ? err.message : 'Speichern fehlgeschlagen.');
+      setSubmitError(err instanceof Error && err.message ? err.message : t('submit_error'));
     } finally {
       setSaving(false);
     }
@@ -261,7 +282,7 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
       setScanSuccess(true);
       setTimeout(() => setScanSuccess(false), 3000);
     } catch (err) {
-      console.error('Scan fehlgeschlagen:', err);
+      console.error(`${t('scan_error')}:`, err);
       alert(err instanceof Error ? err.message : String(err));
     } finally {
       setScanning(false);
@@ -296,12 +317,14 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
     }
   }, []);
 
-  const DIALOG_INTENT = defaultValues ? 'Kategorien bearbeiten' : 'Kategorien hinzufügen';
+  const DIALOG_INTENT = defaultValues
+    ? t('edit_entity', { entity: appLabel('kategorien') })
+    : t('new_entity', { entity: appLabel('kategorien') });
 
   const fieldBlocks: Record<string, React.ReactNode> = {
     'kategorie_datei': (
       <div key="kategorie_datei" className="space-y-1.5">
-        <Label htmlFor="kategorie_datei">Datei zur Kategorie hochladen</Label>
+        <Label htmlFor="kategorie_datei">{fieldLabel('kategorien', 'kategorie_datei')}</Label>
         {fields.kategorie_datei ? (
           <div className="flex items-center gap-3 rounded-lg border p-2">
             <div className="relative h-14 w-14 shrink-0 rounded-md bg-muted overflow-hidden">
@@ -321,7 +344,7 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
                 <label
                   className="text-xs text-primary hover:underline cursor-pointer"
                 >
-                  Ändern
+                  {t('fr_change')}
                   <input
                     type="file"
                     accept="image/*,.pdf"
@@ -341,7 +364,7 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
                   className="text-xs text-muted-foreground hover:text-destructive"
                   onClick={() => setFields(f => ({ ...f, kategorie_datei: undefined }))}
                 >
-                  Entfernen
+                  {t('fr_remove')}
                 </button>
               </div>
             </div>
@@ -351,7 +374,7 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
             className="flex flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-muted-foreground/25 p-4 cursor-pointer hover:border-primary/50 hover:bg-muted/50 transition-colors"
           >
             <IconUpload size={20} className="text-muted-foreground" />
-            <span className="text-sm text-muted-foreground">Datei hochladen</span>
+            <span className="text-sm text-muted-foreground">{t('fr_upload_file')}</span>
             <input
               type="file"
               accept="image/*,.pdf"
@@ -371,7 +394,7 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
     ),
     'kategoriename': (
       <div key="kategoriename" className="space-y-1.5">
-        <Label htmlFor="kategoriename">Kategoriename <span className="text-destructive" aria-hidden="true">*</span></Label>
+        <Label htmlFor="kategoriename">{fieldLabel('kategorien', 'kategoriename')} <span className="text-destructive" aria-hidden="true">*</span></Label>
         <Input
           id="kategoriename"
           placeholder=""
@@ -380,13 +403,13 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
           required
         />
         {showErrors && !fields.kategoriename && (
-          <p className="text-xs text-destructive mt-1">Pflichtfeld</p>
+          <p className="text-xs text-destructive mt-1" role="alert">{requiredMessage('kategorien', 'kategoriename')}</p>
         )}
       </div>
     ),
     'themenbereich': (
       <div key="themenbereich" className="space-y-1.5">
-        <Label htmlFor="themenbereich">Themenbereich <span className="text-destructive" aria-hidden="true">*</span></Label>
+        <Label htmlFor="themenbereich">{fieldLabel('kategorien', 'themenbereich')} <span className="text-destructive" aria-hidden="true">*</span></Label>
         <Select
           value={lookupKey(fields.themenbereich) ?? ''}
           onValueChange={v => setFields(f => ({ ...f, themenbereich: v === 'none' ? undefined : v as any }))}
@@ -394,25 +417,25 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
           <SelectTrigger id="themenbereich" className="max-sm:h-11"><SelectValue placeholder="" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="none">—</SelectItem>
-            <SelectItem value="grundlagen">Grundlagen & Theorie</SelectItem>
-            <SelectItem value="methoden">Methoden & Algorithmen</SelectItem>
-            <SelectItem value="anwendungen">Anwendungsgebiete</SelectItem>
-            <SelectItem value="ethik">Ethik & Gesellschaft</SelectItem>
-            <SelectItem value="infrastruktur">Infrastruktur & Tools</SelectItem>
-            <SelectItem value="daten">Daten & Datenverarbeitung</SelectItem>
-            <SelectItem value="uebersichten">Übersichten</SelectItem>
-            <SelectItem value="empfehlungen">Empfehlungen</SelectItem>
-            <SelectItem value="presse_artikel">Presse Artikel</SelectItem>
+            <SelectItem value="grundlagen">{lookupLabel('kategorien', 'themenbereich', 'grundlagen') ?? 'Grundlagen & Theorie'}</SelectItem>
+            <SelectItem value="methoden">{lookupLabel('kategorien', 'themenbereich', 'methoden') ?? 'Methoden & Algorithmen'}</SelectItem>
+            <SelectItem value="anwendungen">{lookupLabel('kategorien', 'themenbereich', 'anwendungen') ?? 'Anwendungsgebiete'}</SelectItem>
+            <SelectItem value="ethik">{lookupLabel('kategorien', 'themenbereich', 'ethik') ?? 'Ethik & Gesellschaft'}</SelectItem>
+            <SelectItem value="infrastruktur">{lookupLabel('kategorien', 'themenbereich', 'infrastruktur') ?? 'Infrastruktur & Tools'}</SelectItem>
+            <SelectItem value="daten">{lookupLabel('kategorien', 'themenbereich', 'daten') ?? 'Daten & Datenverarbeitung'}</SelectItem>
+            <SelectItem value="uebersichten">{lookupLabel('kategorien', 'themenbereich', 'uebersichten') ?? 'Übersichten'}</SelectItem>
+            <SelectItem value="empfehlungen">{lookupLabel('kategorien', 'themenbereich', 'empfehlungen') ?? 'Empfehlungen'}</SelectItem>
+            <SelectItem value="presse_artikel">{lookupLabel('kategorien', 'themenbereich', 'presse_artikel') ?? 'Presse Artikel'}</SelectItem>
           </SelectContent>
         </Select>
         {showErrors && !fields.themenbereich && (
-          <p className="text-xs text-destructive mt-1">Pflichtfeld</p>
+          <p className="text-xs text-destructive mt-1" role="alert">{requiredMessage('kategorien', 'themenbereich')}</p>
         )}
       </div>
     ),
     'farbe': (
       <div key="farbe" className="space-y-1.5">
-        <Label htmlFor="farbe">Farbe (zur visuellen Kennzeichnung) <span className="text-destructive" aria-hidden="true">*</span></Label>
+        <Label htmlFor="farbe">{fieldLabel('kategorien', 'farbe')} <span className="text-destructive" aria-hidden="true">*</span></Label>
         <Select
           value={lookupKey(fields.farbe) ?? ''}
           onValueChange={v => setFields(f => ({ ...f, farbe: v === 'none' ? undefined : v as any }))}
@@ -420,28 +443,28 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
           <SelectTrigger id="farbe" className="max-sm:h-11"><SelectValue placeholder="" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="none">—</SelectItem>
-            <SelectItem value="blau">🔵 Blau</SelectItem>
-            <SelectItem value="gruen">🟢 Grün</SelectItem>
-            <SelectItem value="orange">🟠 Orange</SelectItem>
-            <SelectItem value="rot">🔴 Rot</SelectItem>
-            <SelectItem value="lila">🟣 Lila</SelectItem>
-            <SelectItem value="gelb">🟡 Gelb</SelectItem>
-            <SelectItem value="flamingo">⚪️ Grau</SelectItem>
-            <SelectItem value="braun">🟤 Braun</SelectItem>
-            <SelectItem value="blauer_diamant"> 🔷  Blauer Diamant</SelectItem>
-            <SelectItem value="tuerkis">🩵 Türkis</SelectItem>
-            <SelectItem value="schwarzes_hersz">🖤 Schwarzes Herz</SelectItem>
-            <SelectItem value="rotes_dreieck">🔺Rotes Dreieck</SelectItem>
+            <SelectItem value="blau">{lookupLabel('kategorien', 'farbe', 'blau') ?? '🔵 Blau'}</SelectItem>
+            <SelectItem value="gruen">{lookupLabel('kategorien', 'farbe', 'gruen') ?? '🟢 Grün'}</SelectItem>
+            <SelectItem value="orange">{lookupLabel('kategorien', 'farbe', 'orange') ?? '🟠 Orange'}</SelectItem>
+            <SelectItem value="rot">{lookupLabel('kategorien', 'farbe', 'rot') ?? '🔴 Rot'}</SelectItem>
+            <SelectItem value="lila">{lookupLabel('kategorien', 'farbe', 'lila') ?? '🟣 Lila'}</SelectItem>
+            <SelectItem value="gelb">{lookupLabel('kategorien', 'farbe', 'gelb') ?? '🟡 Gelb'}</SelectItem>
+            <SelectItem value="flamingo">{lookupLabel('kategorien', 'farbe', 'flamingo') ?? '⚪️ Grau'}</SelectItem>
+            <SelectItem value="braun">{lookupLabel('kategorien', 'farbe', 'braun') ?? '🟤 Braun'}</SelectItem>
+            <SelectItem value="blauer_diamant">{lookupLabel('kategorien', 'farbe', 'blauer_diamant') ?? ' 🔷  Blauer Diamant'}</SelectItem>
+            <SelectItem value="tuerkis">{lookupLabel('kategorien', 'farbe', 'tuerkis') ?? '🩵 Türkis'}</SelectItem>
+            <SelectItem value="schwarzes_hersz">{lookupLabel('kategorien', 'farbe', 'schwarzes_hersz') ?? '🖤 Schwarzes Herz'}</SelectItem>
+            <SelectItem value="rotes_dreieck">{lookupLabel('kategorien', 'farbe', 'rotes_dreieck') ?? '🔺Rotes Dreieck'}</SelectItem>
           </SelectContent>
         </Select>
         {showErrors && !fields.farbe && (
-          <p className="text-xs text-destructive mt-1">Pflichtfeld</p>
+          <p className="text-xs text-destructive mt-1" role="alert">{requiredMessage('kategorien', 'farbe')}</p>
         )}
       </div>
     ),
     'icon_emoji': (
       <div key="icon_emoji" className="space-y-1.5">
-        <Label htmlFor="icon_emoji">Icon / Emoji</Label>
+        <Label htmlFor="icon_emoji">{fieldLabel('kategorien', 'icon_emoji')}</Label>
         <Input
           id="icon_emoji"
           placeholder=""
@@ -452,7 +475,7 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
     ),
     'beschreibung_kategorie': (
       <div key="beschreibung_kategorie" className="space-y-1.5">
-        <Label htmlFor="beschreibung_kategorie">Beschreibung der Kategorie</Label>
+        <Label htmlFor="beschreibung_kategorie">{fieldLabel('kategorien', 'beschreibung_kategorie')}</Label>
         <Textarea
           id="beschreibung_kategorie"
           placeholder=""
@@ -464,9 +487,12 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
     ),
     'kategorie_datei_url': (
       <div key="kategorie_datei_url" className="space-y-1.5">
-        <Label htmlFor="kategorie_datei_url">URL zur Kategorie-Datei</Label>
+        <Label htmlFor="kategorie_datei_url">{fieldLabel('kategorien', 'kategorie_datei_url')}</Label>
         <Input
           id="kategorie_datei_url"
+          type="url"
+          inputMode="url"
+          placeholder=""
           value={fields.kategorie_datei_url ?? ''}
           onChange={e => setFields(f => ({ ...f, kategorie_datei_url: e.target.value }))}
         />
@@ -541,9 +567,9 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
     // Backend-Feld mit €-Label ODER virtueller Computed-Key, dessen Name nach Geld aussieht.
     const looksLikeCurrency = CURRENCY_KEYS.has(k) || /(?:kosten|preis|betrag|gesamt|netto|brutto|summe|mwst|rabatt|anzahlung|umsatz|saldo)/i.test(k);
     if (looksLikeCurrency) {
-      return n.toLocaleString('de-DE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return n.toLocaleString(localeTag(), { style: 'currency', currency: CURRENCY, minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
-    return n.toLocaleString('de-DE', { maximumFractionDigits: 2 });
+    return n.toLocaleString(localeTag(), { maximumFractionDigits: 2 });
   }
 
   return (
@@ -565,14 +591,14 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
               }`}
             >
               <IconSparkles className={`h-3.5 w-3.5 ${aiOpen ? '' : 'text-primary'}`} />
-              <span className="hidden sm:inline">KI-Ausfüllen</span>
+              <span className="hidden sm:inline">{t('smart_fill')}</span>
               <IconChevronDown className={`h-3 w-3 transition-transform ${aiOpen ? 'rotate-180' : ''}`} />
             </button>
           )}
         </DialogHeader>
         {enablePhotoScan && aiOpen && (
           <div id="ai-fill-panel" className="border-b bg-muted/20 px-6 py-4 space-y-3">
-            <p className="text-xs text-muted-foreground">Versteht Fotos, Dokumente und Text und füllt alles für dich aus</p>
+            <p className="text-xs text-muted-foreground">{t('scan_header_sub')}</p>
             <div className="flex items-start gap-2 pl-0.5">
               <Checkbox
                 id="ai-use-personal-info"
@@ -582,21 +608,21 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
               />
               <span className="text-xs text-muted-foreground leading-snug">
                 <Label htmlFor="ai-use-personal-info" className="text-xs font-normal text-muted-foreground cursor-pointer inline">
-                  KI-Assistent darf zusätzlich Informationen zu meiner Person verwenden
+                  {t('useinfo_label')}
                 </Label>
                 {' '}
                 <button type="button" onClick={handleShowProfileInfo} className="text-xs text-primary hover:underline whitespace-nowrap">
-                  {profileLoading ? 'Lade...' : '(mehr Infos)'}
+                  {profileLoading ? t('useinfo_loading') : `(${t('useinfo_more')})`}
                 </button>
               </span>
             </div>
             {showProfileInfo && (
               <div className="rounded-md border bg-muted/50 p-2 text-xs max-h-40 overflow-y-auto">
-                <p className="font-medium mb-1">Folgende Infos über dich können von der KI genutzt werden:</p>
+                <p className="font-medium mb-1">{t('profile_preamble')}</p>
                 {profileData ? Object.values(profileData).map((v, i) => (
                   <span key={i}>{i > 0 && ", "}{typeof v === "object" ? JSON.stringify(v) : String(v)}</span>
                 )) : (
-                  <span className="text-muted-foreground">Profil konnte nicht geladen werden</span>
+                  <span className="text-muted-foreground">{t('useinfo_error')}</span>
                 )}
               </div>
             )}
@@ -627,8 +653,8 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
                     <IconLoader2 className="h-7 w-7 text-primary animate-spin" />
                   </div>
                   <div className="text-center">
-                    <p className="text-sm font-medium">KI analysiert...</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">Felder werden automatisch ausgefüllt</p>
+                    <p className="text-sm font-medium">{t('scan_analyzing')}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{t('scan_analyzing_sub')}</p>
                   </div>
                 </div>
               ) : scanSuccess ? (
@@ -637,8 +663,8 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
                     <IconCircleCheck className="h-7 w-7 text-green-600 dark:text-green-400" />
                   </div>
                   <div className="text-center">
-                    <p className="text-sm font-medium text-green-700 dark:text-green-400">Felder ausgefüllt!</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">Prüfe die Werte und passe sie ggf. an</p>
+                    <p className="text-sm font-medium text-green-700 dark:text-green-400">{t('scan_success')}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{t('scan_success_sub')}</p>
                   </div>
                 </div>
               ) : (
@@ -647,7 +673,7 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
                     <IconPhotoPlus className="h-7 w-7 text-primary/70" />
                   </div>
                   <div className="text-center">
-                    <p className="text-sm font-medium">Foto oder Dokument hierher ziehen oder auswählen</p>
+                    <p className="text-sm font-medium">{t('scan_upload')}</p>
                   </div>
                 </div>
               )}
@@ -671,11 +697,11 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
             <div className="grid grid-cols-3 gap-2">
               <Button type="button" variant="outline" size="sm" className="h-10 text-xs" disabled={scanning}
                 onClick={e => { e.stopPropagation(); cameraInputRef.current?.click(); }}>
-                <IconCamera className="h-3.5 w-3.5 mr-1" />Kamera
+                <IconCamera className="h-3.5 w-3.5 mr-1" />{t('scan_camera_btn')}
               </Button>
               <Button type="button" variant="outline" size="sm" className="h-10 text-xs" disabled={scanning}
                 onClick={e => { e.stopPropagation(); fileInputRef.current?.click(); }}>
-                <IconUpload className="h-3.5 w-3.5 mr-1" />Foto wählen
+                <IconUpload className="h-3.5 w-3.5 mr-1" />{t('scan_file_btn')}
               </Button>
               <Button type="button" variant="outline" size="sm" className="h-10 text-xs" disabled={scanning}
                 onClick={e => {
@@ -686,13 +712,13 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
                     setTimeout(() => { if (fileInputRef.current) fileInputRef.current.accept = 'image/*,application/pdf'; }, 100);
                   }
                 }}>
-                <IconFileText className="h-3.5 w-3.5 mr-1" />Dokument
+                <IconFileText className="h-3.5 w-3.5 mr-1" />{t('scan_doc_btn')}
               </Button>
             </div>
 
             <div className="relative">
               <Textarea
-                placeholder="Text eingeben oder einfügen, z.B. Notizen, E-Mails, Beschreibungen..."
+                placeholder={t('scan_text_placeholder')}
                 value={aiText}
                 onChange={e => {
                   setAiText(e.target.value);
@@ -720,7 +746,7 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
                     if (text) setAiText(prev => prev ? prev + '\n' + text : text);
                   } catch {}
                 }}
-                title="Paste"
+                title={t('paste')}
               >
                 <IconClipboard className="h-4 w-4" />
               </button>
@@ -734,7 +760,7 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
                 disabled={scanning}
                 onClick={() => handleAiExtract()}
               >
-                <IconSparkles className="h-3.5 w-3.5 mr-1.5" />Analysieren
+                <IconSparkles className="h-3.5 w-3.5 mr-1.5" />{t('scan_text_analyze')}
               </Button>
             )}
           </div>
@@ -746,9 +772,25 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
               const renderField = (k: string) => {
                 const inlineHints = computedLayout.anchors[k] ?? [];
                 const refs = applookupRefs[k] ?? [];
+                // A field the plan gives to a TOOL. On CREATE it is not shown
+                // at all — the value does not exist yet and typing one only
+                // gets overwritten. On EDIT it stays a normal input with a
+                // note: when a tool could not compose its value (a missing
+                // ingredient), this is the only place to repair the record.
+                if (SYSTEM_ASSIGNED.includes(k) && !recordId) {
+                  return (
+                    <div key={k} className="space-y-1.5 min-w-0">
+                      <Label>{fieldLabel('kategorien', k)}</Label>
+                      <p className="text-sm text-muted-foreground">{t('assigned_by_system')}</p>
+                    </div>
+                  );
+                }
                 return (
                   <div key={k} className="space-y-1.5 min-w-0">
                     {fieldBlocks[k]}
+                    {SYSTEM_ASSIGNED.includes(k) && (
+                      <p className="text-xs text-muted-foreground">{t('assigned_by_system')}</p>
+                    )}
                     {refs.map(({ lookupKey }) => {
                       // Show the live numeric value the formula will pull from
                       // the selected lookup target (e.g. "Monatspreis: 34,90 €"
@@ -829,7 +871,7 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
             {showErrors && missingRequired.length > 0 && (
               <p className="text-xs text-destructive flex items-center gap-1.5" role="alert">
                 <IconAlertCircle className="h-3.5 w-3.5 shrink-0" />
-                Bitte fülle die markierten Pflichtfelder aus.
+                {t('missing_required')}
               </p>
             )}
             {recordId && (
@@ -845,13 +887,13 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
             </div>
           )}
           <DialogFooter className="sticky bottom-0 border-t bg-background/95 backdrop-blur px-6 py-3 gap-2 max-sm:flex-row">
-            <Button type="button" variant="outline" onClick={onClose} className="max-sm:h-12 max-sm:flex-1 max-sm:text-base">Abbrechen</Button>
+            <Button type="button" variant="outline" onClick={onClose} className="max-sm:h-12 max-sm:flex-1 max-sm:text-base">{t('cancel')}</Button>
             <Button
               type="submit"
               className="max-sm:h-12 max-sm:flex-1 max-sm:text-base"
               disabled={saving || !isDirty || (showErrors && missingRequired.length > 0)}
             >
-              {saving ? 'Speichern...' : defaultValues ? 'Speichern' : 'Erstellen'}
+              {saving ? t('saving') : defaultValues ? t('save') : t('create')}
             </Button>
           </DialogFooter>
         </form>

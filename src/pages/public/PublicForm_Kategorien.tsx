@@ -8,6 +8,7 @@ import {
   SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { lookupKey } from '@/lib/formatters';
+import { tx } from '@/i18n';
 
 // Empty PROXY_BASE → relative URLs (dashboard and form-proxy share the domain).
 const PROXY_BASE = '';
@@ -26,7 +27,7 @@ async function submitPublicForm(fields: Record<string, unknown>, captchaToken: s
   });
   if (!res.ok) {
     const err = await res.text();
-    throw new Error(err || 'Submission failed');
+    throw new Error(err || tx('Submission failed'));
   }
   return res.json();
 }
@@ -85,7 +86,7 @@ export default function PublicFormKategorien() {
     e.preventDefault();
     const token = readCaptchaToken();
     if (!token) {
-      setError('Bitte warte auf die Spam-Prüfung und versuche es erneut.');
+      setError(tx('Bitte warte auf die Spam-Prüfung und versuche es erneut.'));
       return;
     }
     setSubmitting(true);
@@ -94,7 +95,7 @@ export default function PublicFormKategorien() {
       await submitPublicForm(cleanFields(fields), token);
       setSubmitted(true);
     } catch (err: any) {
-      setError(err.message || 'Etwas ist schiefgelaufen. Bitte versuche es erneut.');
+      setError(err.message || tx('Etwas ist schiefgelaufen. Bitte versuche es erneut.'));
     } finally {
       setSubmitting(false);
     }
@@ -109,10 +110,10 @@ export default function PublicFormKategorien() {
               <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
             </svg>
           </div>
-          <h2 className="text-xl font-bold">Vielen Dank!</h2>
-          <p className="text-muted-foreground">Deine Eingabe wurde erfolgreich übermittelt.</p>
+          <h2 className="text-xl font-bold">{tx('Vielen Dank!')}</h2>
+          <p className="text-muted-foreground">{tx('Deine Eingabe wurde erfolgreich übermittelt.')}</p>
           <Button variant="outline" className="mt-4" onClick={() => { setSubmitted(false); setFields({}); }}>
-            Weitere Eingabe
+            {tx('Weitere Eingabe')}
           </Button>
         </div>
       </div>
@@ -123,12 +124,12 @@ export default function PublicFormKategorien() {
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <div className="w-full max-w-lg">
         <div className="text-center mb-8">
-          <h1 className="text-2xl font-bold text-foreground">Kategorien — Formular</h1>
+          <h1 className="text-2xl font-bold text-foreground">{tx('Kategorien — Formular')}</h1>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5 bg-card rounded-xl border border-border p-6 shadow-md">
           <div className="space-y-2">
-            <Label htmlFor="kategoriename">Kategoriename *</Label>
+            <Label htmlFor="kategoriename">{tx('Kategoriename *')}</Label>
             <Input
               id="kategoriename"
               placeholder=""
@@ -138,7 +139,7 @@ export default function PublicFormKategorien() {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="themenbereich">Themenbereich *</Label>
+            <Label htmlFor="themenbereich">{tx('Themenbereich *')}</Label>
             <Select
               value={lookupKey(fields.themenbereich) ?? ''}
               onValueChange={v => setFields(f => ({ ...f, themenbereich: v === 'none' ? undefined : v as any }))}
@@ -146,20 +147,20 @@ export default function PublicFormKategorien() {
               <SelectTrigger id="themenbereich" className="max-sm:h-11"><SelectValue placeholder="" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">—</SelectItem>
-                <SelectItem value="grundlagen">Grundlagen & Theorie</SelectItem>
-                <SelectItem value="methoden">Methoden & Algorithmen</SelectItem>
-                <SelectItem value="anwendungen">Anwendungsgebiete</SelectItem>
-                <SelectItem value="ethik">Ethik & Gesellschaft</SelectItem>
-                <SelectItem value="infrastruktur">Infrastruktur & Tools</SelectItem>
-                <SelectItem value="daten">Daten & Datenverarbeitung</SelectItem>
-                <SelectItem value="uebersichten">Übersichten</SelectItem>
-                <SelectItem value="empfehlungen">Empfehlungen</SelectItem>
-                <SelectItem value="presse_artikel">Presse Artikel</SelectItem>
+                <SelectItem value="grundlagen">{tx('Grundlagen & Theorie')}</SelectItem>
+                <SelectItem value="methoden">{tx('Methoden & Algorithmen')}</SelectItem>
+                <SelectItem value="anwendungen">{tx('Anwendungsgebiete')}</SelectItem>
+                <SelectItem value="ethik">{tx('Ethik & Gesellschaft')}</SelectItem>
+                <SelectItem value="infrastruktur">{tx('Infrastruktur & Tools')}</SelectItem>
+                <SelectItem value="daten">{tx('Daten & Datenverarbeitung')}</SelectItem>
+                <SelectItem value="uebersichten">{tx('Übersichten')}</SelectItem>
+                <SelectItem value="empfehlungen">{tx('Empfehlungen')}</SelectItem>
+                <SelectItem value="presse_artikel">{tx('Presse Artikel')}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="farbe">Farbe (zur visuellen Kennzeichnung) *</Label>
+            <Label htmlFor="farbe">{tx('Farbe (zur visuellen Kennzeichnung) *')}</Label>
             <Select
               value={lookupKey(fields.farbe) ?? ''}
               onValueChange={v => setFields(f => ({ ...f, farbe: v === 'none' ? undefined : v as any }))}
@@ -167,23 +168,23 @@ export default function PublicFormKategorien() {
               <SelectTrigger id="farbe" className="max-sm:h-11"><SelectValue placeholder="" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">—</SelectItem>
-                <SelectItem value="blau">🔵 Blau</SelectItem>
-                <SelectItem value="gruen">🟢 Grün</SelectItem>
-                <SelectItem value="orange">🟠 Orange</SelectItem>
-                <SelectItem value="rot">🔴 Rot</SelectItem>
-                <SelectItem value="lila">🟣 Lila</SelectItem>
-                <SelectItem value="gelb">🟡 Gelb</SelectItem>
-                <SelectItem value="flamingo">⚪️ Grau</SelectItem>
-                <SelectItem value="braun">🟤 Braun</SelectItem>
-                <SelectItem value="blauer_diamant"> 🔷  Blauer Diamant</SelectItem>
-                <SelectItem value="tuerkis">🩵 Türkis</SelectItem>
-                <SelectItem value="schwarzes_hersz">🖤 Schwarzes Herz</SelectItem>
-                <SelectItem value="rotes_dreieck">🔺Rotes Dreieck</SelectItem>
+                <SelectItem value="blau">{tx('🔵 Blau')}</SelectItem>
+                <SelectItem value="gruen">{tx('🟢 Grün')}</SelectItem>
+                <SelectItem value="orange">{tx('🟠 Orange')}</SelectItem>
+                <SelectItem value="rot">{tx('🔴 Rot')}</SelectItem>
+                <SelectItem value="lila">{tx('🟣 Lila')}</SelectItem>
+                <SelectItem value="gelb">{tx('🟡 Gelb')}</SelectItem>
+                <SelectItem value="flamingo">{tx('⚪️ Grau')}</SelectItem>
+                <SelectItem value="braun">{tx('🟤 Braun')}</SelectItem>
+                <SelectItem value="blauer_diamant"> {tx('🔷 Blauer Diamant')}</SelectItem>
+                <SelectItem value="tuerkis">{tx('🩵 Türkis')}</SelectItem>
+                <SelectItem value="schwarzes_hersz">{tx('🖤 Schwarzes Herz')}</SelectItem>
+                <SelectItem value="rotes_dreieck">{tx('🔺Rotes Dreieck')}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="icon_emoji">Icon / Emoji</Label>
+            <Label htmlFor="icon_emoji">{tx('Icon / Emoji')}</Label>
             <Input
               id="icon_emoji"
               placeholder=""
@@ -192,7 +193,7 @@ export default function PublicFormKategorien() {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="beschreibung_kategorie">Beschreibung der Kategorie</Label>
+            <Label htmlFor="beschreibung_kategorie">{tx('Beschreibung der Kategorie')}</Label>
             <Textarea
               id="beschreibung_kategorie"
               placeholder=""
@@ -202,7 +203,7 @@ export default function PublicFormKategorien() {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="kategorie_datei_url">URL zur Kategorie-Datei</Label>
+            <Label htmlFor="kategorie_datei_url">{tx('URL zur Kategorie-Datei')}</Label>
             <Input
               id="kategorie_datei_url"
               value={fields.kategorie_datei_url ?? ''}
@@ -224,12 +225,12 @@ export default function PublicFormKategorien() {
           )}
 
           <Button type="submit" className="w-full" disabled={submitting}>
-            {submitting ? 'Wird gesendet...' : 'Absenden'}
+            {submitting ? tx('Wird gesendet...') : tx('Absenden')}
           </Button>
         </form>
 
         <p className="text-xs text-muted-foreground text-center mt-4">
-          Powered by Klar
+          {tx('Powered by Klar')}
         </p>
       </div>
     </div>

@@ -1,3 +1,18 @@
+/**
+ * RessourcenLinksDialog — pre-generated create/edit dialog for RessourcenLinks.
+ *
+ * Props: open, onClose, onSubmit(fields) => Promise<void>, defaultValues?,
+ * recordId? (pass when EDITING — enables the attachments section),
+ * kategorienList (full hook array — resolves the Kategorien applookup),
+ * enablePhotoScan?, enablePhotoLocation?.
+ *
+ * defaultValues is SHAPE-TOLERANT and its prop type is the EXPORTED
+ * RessourcenLinksDialogDefaults — NOT the entity field type: lookup fields accept
+ * the bare KEY string (or LookupValue), applookup fields the bare record id
+ * (or record URL); the dialog normalizes. Type prefill STATE with the export:
+ *  ❌ useState<Partial<RessourcenLinks['fields']>>({ … })   // LookupValue fields reject string prefills (TS2322)
+ *  ✓ useState<RessourcenLinksDialogDefaults | undefined>(undefined)
+ */
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import type { RessourcenLinks, Kategorien, LookupValue } from '@/types/app';
 import { APP_IDS, LOOKUP_OPTIONS } from '@/types/app';
@@ -13,6 +28,8 @@ import type { ComputedContext } from '@/config/form-enhancements/types';
 import { applyFieldOrder, flattenFieldOrder, applyDefaults, evalComputed, numberInputProps, clampNumberValue, classifyComputed, extractApplookupRefs, mergeApplookupRefs, resolveApplookupRef } from '@/config/form-enhancements/types';
 import { formEnhancements, computedDeps, computedApplookupRefs } from '@/config/form-enhancements/RessourcenLinks';
 import { AttachmentsSection } from '@/components/AttachmentsSection';
+import { requiredMessage } from '@/lib/journey/messages';
+import { t, appLabel, fieldLabel, lookupLabel, localeTag, CURRENCY } from '@/i18n';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Select, SelectContent, SelectItem,
@@ -25,6 +42,13 @@ import { IconAlertCircle, IconCamera, IconChevronDown, IconCircleCheck, IconClip
 import { fileToDataUri, extractFromInput, extractPhotoMeta, reverseGeocode, dataUriToBlob } from '@/lib/ai';
 import { lookupKey } from '@/lib/formatters';
 
+/** Widened prefill type for RessourcenLinksDialog.defaultValues — see file header. */
+export type RessourcenLinksDialogDefaults = Omit<RessourcenLinks['fields'], 'ressourcentyp' | 'sprache' | 'bewertung'> & {
+    ressourcentyp?: LookupValue | string;
+    sprache?: LookupValue | string;
+    bewertung?: LookupValue | string;
+  };
+
 interface RessourcenLinksDialogProps {
   open: boolean;
   onClose: () => void;
@@ -32,11 +56,7 @@ interface RessourcenLinksDialogProps {
   /** SHAPE-TOLERANT: lookup fields accept the bare key (string) or the
    *  LookupValue object; applookup fields the bare record id or the full
    *  record URL — the dialog normalizes both. */
-  defaultValues?: Omit<RessourcenLinks['fields'], 'ressourcentyp' | 'sprache' | 'bewertung'> & {
-    ressourcentyp?: LookupValue | string;
-    sprache?: LookupValue | string;
-    bewertung?: LookupValue | string;
-  };
+  defaultValues?: RessourcenLinksDialogDefaults;
   /** Record id when editing — enables the attachments section. Omit on create. */
   recordId?: string;
   kategorienList: Kategorien[];
@@ -105,6 +125,8 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
     setCreateKategorienInitial(q);
     setCreateKategorienOpen(true);
   }
+  // Fields the plan assigns to a tool (empty without a plan).
+  const SYSTEM_ASSIGNED: string[] = [];
   const [showErrors, setShowErrors] = useState(false);
   const REQUIRED_FIELDS = ['ressource_titel', 'ressourcentyp'] as const;
   const missingRequired = REQUIRED_FIELDS.filter(k => {
@@ -218,7 +240,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
       await onSubmit(clean as RessourcenLinks['fields']);
       onClose();
     } catch (err) {
-      setSubmitError(err instanceof Error && err.message ? err.message : 'Speichern fehlgeschlagen.');
+      setSubmitError(err instanceof Error && err.message ? err.message : t('submit_error'));
     } finally {
       setSaving(false);
     }
@@ -300,7 +322,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
       setScanSuccess(true);
       setTimeout(() => setScanSuccess(false), 3000);
     } catch (err) {
-      console.error('Scan fehlgeschlagen:', err);
+      console.error(`${t('scan_error')}:`, err);
       alert(err instanceof Error ? err.message : String(err));
     } finally {
       setScanning(false);
@@ -335,14 +357,19 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
     }
   }, []);
 
-  const DIALOG_INTENT = defaultValues ? 'Ressourcen & Links bearbeiten' : 'Ressourcen & Links hinzufügen';
+  const DIALOG_INTENT = defaultValues
+    ? t('edit_entity', { entity: appLabel('ressourcen_links') })
+    : t('new_entity', { entity: appLabel('ressourcen_links') });
 
   const fieldBlocks: Record<string, React.ReactNode> = {
     'ressource_datei_url': (
       <div key="ressource_datei_url" className="space-y-1.5">
-        <Label htmlFor="ressource_datei_url">URL zur Ressource-Datei</Label>
+        <Label htmlFor="ressource_datei_url">{fieldLabel('ressourcen_links', 'ressource_datei_url')}</Label>
         <Input
           id="ressource_datei_url"
+          type="url"
+          inputMode="url"
+          placeholder=""
           value={fields.ressource_datei_url ?? ''}
           onChange={e => setFields(f => ({ ...f, ressource_datei_url: e.target.value }))}
         />
@@ -350,7 +377,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
     ),
     'ressource_datei': (
       <div key="ressource_datei" className="space-y-1.5">
-        <Label htmlFor="ressource_datei">Datei zur Ressource hochladen</Label>
+        <Label htmlFor="ressource_datei">{fieldLabel('ressourcen_links', 'ressource_datei')}</Label>
         {fields.ressource_datei ? (
           <div className="flex items-center gap-3 rounded-lg border p-2">
             <div className="relative h-14 w-14 shrink-0 rounded-md bg-muted overflow-hidden">
@@ -370,7 +397,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
                 <label
                   className="text-xs text-primary hover:underline cursor-pointer"
                 >
-                  Ändern
+                  {t('fr_change')}
                   <input
                     type="file"
                     accept="image/*,.pdf"
@@ -390,7 +417,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
                   className="text-xs text-muted-foreground hover:text-destructive"
                   onClick={() => setFields(f => ({ ...f, ressource_datei: undefined }))}
                 >
-                  Entfernen
+                  {t('fr_remove')}
                 </button>
               </div>
             </div>
@@ -400,7 +427,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
             className="flex flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-muted-foreground/25 p-4 cursor-pointer hover:border-primary/50 hover:bg-muted/50 transition-colors"
           >
             <IconUpload size={20} className="text-muted-foreground" />
-            <span className="text-sm text-muted-foreground">Datei hochladen</span>
+            <span className="text-sm text-muted-foreground">{t('fr_upload_file')}</span>
             <input
               type="file"
               accept="image/*,.pdf"
@@ -420,7 +447,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
     ),
     'ressource_kategorie': (
       <div key="ressource_kategorie" className="space-y-1.5">
-        <Label htmlFor="ressource_kategorie">Kategorie auswählen</Label>
+        <Label htmlFor="ressource_kategorie">{fieldLabel('ressourcen_links', 'ressource_kategorie')}</Label>
         <Combobox
           id="ressource_kategorie"
           placeholder=""
@@ -430,16 +457,14 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
           }))}
           value={extractRecordId(fields.ressource_kategorie)}
           onChange={id => setFields(f => ({ ...f, ressource_kategorie: id ? createRecordUrl(APP_IDS.KATEGORIEN, id) : undefined }))}
-          searchPlaceholder="Suchen…"
-          emptyText="Kein Treffer"
           onCreateNew={(q) => openCreateKategorien("ressource_kategorie", q)}
-          createLabel="Neu in Kategorien"
+          createLabel={t('create_in', { entity: appLabel('kategorien') })}
         />
       </div>
     ),
     'ressource_titel': (
       <div key="ressource_titel" className="space-y-1.5">
-        <Label htmlFor="ressource_titel">Titel der Ressource <span className="text-destructive" aria-hidden="true">*</span></Label>
+        <Label htmlFor="ressource_titel">{fieldLabel('ressourcen_links', 'ressource_titel')} <span className="text-destructive" aria-hidden="true">*</span></Label>
         <Input
           id="ressource_titel"
           placeholder=""
@@ -448,13 +473,13 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
           required
         />
         {showErrors && !fields.ressource_titel && (
-          <p className="text-xs text-destructive mt-1">Pflichtfeld</p>
+          <p className="text-xs text-destructive mt-1" role="alert">{requiredMessage('ressourcen_links', 'ressource_titel')}</p>
         )}
       </div>
     ),
     'ressourcentyp': (
       <div key="ressourcentyp" className="space-y-1.5">
-        <Label htmlFor="ressourcentyp">Ressourcentyp <span className="text-destructive" aria-hidden="true">*</span></Label>
+        <Label htmlFor="ressourcentyp">{fieldLabel('ressourcen_links', 'ressourcentyp')} <span className="text-destructive" aria-hidden="true">*</span></Label>
         <Select
           value={lookupKey(fields.ressourcentyp) ?? ''}
           onValueChange={v => setFields(f => ({ ...f, ressourcentyp: v === 'none' ? undefined : v as any }))}
@@ -462,25 +487,28 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
           <SelectTrigger id="ressourcentyp" className="max-sm:h-11"><SelectValue placeholder="" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="none">—</SelectItem>
-            <SelectItem value="artikel">📄 Artikel</SelectItem>
-            <SelectItem value="video">🎥 Video</SelectItem>
-            <SelectItem value="buch">📘 Buch</SelectItem>
-            <SelectItem value="website">🌐 Website</SelectItem>
-            <SelectItem value="paper">📑 Paper / Studie</SelectItem>
-            <SelectItem value="kurs">🎓 Online-Kurs</SelectItem>
-            <SelectItem value="podcast">🎙️ Podcast</SelectItem>
+            <SelectItem value="artikel">{lookupLabel('ressourcen_links', 'ressourcentyp', 'artikel') ?? '📄 Artikel'}</SelectItem>
+            <SelectItem value="video">{lookupLabel('ressourcen_links', 'ressourcentyp', 'video') ?? '🎥 Video'}</SelectItem>
+            <SelectItem value="buch">{lookupLabel('ressourcen_links', 'ressourcentyp', 'buch') ?? '📘 Buch'}</SelectItem>
+            <SelectItem value="website">{lookupLabel('ressourcen_links', 'ressourcentyp', 'website') ?? '🌐 Website'}</SelectItem>
+            <SelectItem value="paper">{lookupLabel('ressourcen_links', 'ressourcentyp', 'paper') ?? '📑 Paper / Studie'}</SelectItem>
+            <SelectItem value="kurs">{lookupLabel('ressourcen_links', 'ressourcentyp', 'kurs') ?? '🎓 Online-Kurs'}</SelectItem>
+            <SelectItem value="podcast">{lookupLabel('ressourcen_links', 'ressourcentyp', 'podcast') ?? '🎙️ Podcast'}</SelectItem>
           </SelectContent>
         </Select>
         {showErrors && !fields.ressourcentyp && (
-          <p className="text-xs text-destructive mt-1">Pflichtfeld</p>
+          <p className="text-xs text-destructive mt-1" role="alert">{requiredMessage('ressourcen_links', 'ressourcentyp')}</p>
         )}
       </div>
     ),
     'ressource_url': (
       <div key="ressource_url" className="space-y-1.5">
-        <Label htmlFor="ressource_url">URL / Link</Label>
+        <Label htmlFor="ressource_url">{fieldLabel('ressourcen_links', 'ressource_url')}</Label>
         <Input
           id="ressource_url"
+          type="url"
+          inputMode="url"
+          placeholder=""
           value={fields.ressource_url ?? ''}
           onChange={e => setFields(f => ({ ...f, ressource_url: e.target.value }))}
         />
@@ -488,7 +516,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
     ),
     'autor_quelle': (
       <div key="autor_quelle" className="space-y-1.5">
-        <Label htmlFor="autor_quelle">Autor / Quelle</Label>
+        <Label htmlFor="autor_quelle">{fieldLabel('ressourcen_links', 'autor_quelle')}</Label>
         <Input
           id="autor_quelle"
           placeholder=""
@@ -499,7 +527,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
     ),
     'sprache': (
       <div key="sprache" className="space-y-1.5">
-        <Label htmlFor="sprache">Sprache</Label>
+        <Label htmlFor="sprache">{fieldLabel('ressourcen_links', 'sprache')}</Label>
         <div role="radiogroup" className="flex flex-wrap gap-1.5">
           <button
             type="button"
@@ -512,7 +540,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
                 : 'bg-background text-foreground border-input hover:bg-accent'
             }`}
           >
-            🇩🇪 Deutsch
+            {lookupLabel('ressourcen_links', 'sprache', 'deutsch') ?? '🇩🇪 Deutsch'}
           </button>
           <button
             type="button"
@@ -525,7 +553,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
                 : 'bg-background text-foreground border-input hover:bg-accent'
             }`}
           >
-            🇬🇧 Englisch
+            {lookupLabel('ressourcen_links', 'sprache', 'englisch') ?? '🇬🇧 Englisch'}
           </button>
           <button
             type="button"
@@ -538,14 +566,14 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
                 : 'bg-background text-foreground border-input hover:bg-accent'
             }`}
           >
-            🌍 Andere
+            {lookupLabel('ressourcen_links', 'sprache', 'andere') ?? '🌍 Andere'}
           </button>
         </div>
       </div>
     ),
     'bewertung': (
       <div key="bewertung" className="space-y-1.5">
-        <Label htmlFor="bewertung">Qualitätsbewertung</Label>
+        <Label htmlFor="bewertung">{fieldLabel('ressourcen_links', 'bewertung')}</Label>
         <div role="radiogroup" className="flex flex-wrap gap-1.5">
           <button
             type="button"
@@ -558,7 +586,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
                 : 'bg-background text-foreground border-input hover:bg-accent'
             }`}
           >
-            ⭐ Grundlegend – guter Einstieg
+            {lookupLabel('ressourcen_links', 'bewertung', 'grundlegend') ?? '⭐ Grundlegend – guter Einstieg'}
           </button>
           <button
             type="button"
@@ -571,7 +599,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
                 : 'bg-background text-foreground border-input hover:bg-accent'
             }`}
           >
-            ⭐⭐ Empfehlenswert – solide Vertiefung
+            {lookupLabel('ressourcen_links', 'bewertung', 'empfehlenswert') ?? '⭐⭐ Empfehlenswert – solide Vertiefung'}
           </button>
           <button
             type="button"
@@ -584,27 +612,27 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
                 : 'bg-background text-foreground border-input hover:bg-accent'
             }`}
           >
-            ⭐⭐⭐ Hervorragend – Pflichtlektüre
+            {lookupLabel('ressourcen_links', 'bewertung', 'hervorragend') ?? '⭐⭐⭐ Hervorragend – Pflichtlektüre'}
           </button>
         </div>
       </div>
     ),
     'kostenlos': (
       <div key="kostenlos" className="space-y-1.5">
-        <Label htmlFor="kostenlos">Kostenlos verfügbar</Label>
+        <Label htmlFor="kostenlos">{fieldLabel('ressourcen_links', 'kostenlos')}</Label>
         <div className="flex items-center gap-2 pt-1">
           <Checkbox
             id="kostenlos"
             checked={!!fields.kostenlos}
             onCheckedChange={(v) => setFields(f => ({ ...f, kostenlos: !!v }))}
           />
-          <Label htmlFor="kostenlos" className="font-normal">Kostenlos verfügbar</Label>
+          <Label htmlFor="kostenlos" className="font-normal">{fieldLabel('ressourcen_links', 'kostenlos')}</Label>
         </div>
       </div>
     ),
     'beschreibung_ressource': (
       <div key="beschreibung_ressource" className="space-y-1.5">
-        <Label htmlFor="beschreibung_ressource">Kurzbeschreibung der Ressource</Label>
+        <Label htmlFor="beschreibung_ressource">{fieldLabel('ressourcen_links', 'beschreibung_ressource')}</Label>
         <Textarea
           id="beschreibung_ressource"
           placeholder=""
@@ -683,9 +711,9 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
     // Backend-Feld mit €-Label ODER virtueller Computed-Key, dessen Name nach Geld aussieht.
     const looksLikeCurrency = CURRENCY_KEYS.has(k) || /(?:kosten|preis|betrag|gesamt|netto|brutto|summe|mwst|rabatt|anzahlung|umsatz|saldo)/i.test(k);
     if (looksLikeCurrency) {
-      return n.toLocaleString('de-DE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return n.toLocaleString(localeTag(), { style: 'currency', currency: CURRENCY, minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
-    return n.toLocaleString('de-DE', { maximumFractionDigits: 2 });
+    return n.toLocaleString(localeTag(), { maximumFractionDigits: 2 });
   }
 
   return (
@@ -707,14 +735,14 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
               }`}
             >
               <IconSparkles className={`h-3.5 w-3.5 ${aiOpen ? '' : 'text-primary'}`} />
-              <span className="hidden sm:inline">KI-Ausfüllen</span>
+              <span className="hidden sm:inline">{t('smart_fill')}</span>
               <IconChevronDown className={`h-3 w-3 transition-transform ${aiOpen ? 'rotate-180' : ''}`} />
             </button>
           )}
         </DialogHeader>
         {enablePhotoScan && aiOpen && (
           <div id="ai-fill-panel" className="border-b bg-muted/20 px-6 py-4 space-y-3">
-            <p className="text-xs text-muted-foreground">Versteht Fotos, Dokumente und Text und füllt alles für dich aus</p>
+            <p className="text-xs text-muted-foreground">{t('scan_header_sub')}</p>
             <div className="flex items-start gap-2 pl-0.5">
               <Checkbox
                 id="ai-use-personal-info"
@@ -724,21 +752,21 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
               />
               <span className="text-xs text-muted-foreground leading-snug">
                 <Label htmlFor="ai-use-personal-info" className="text-xs font-normal text-muted-foreground cursor-pointer inline">
-                  KI-Assistent darf zusätzlich Informationen zu meiner Person verwenden
+                  {t('useinfo_label')}
                 </Label>
                 {' '}
                 <button type="button" onClick={handleShowProfileInfo} className="text-xs text-primary hover:underline whitespace-nowrap">
-                  {profileLoading ? 'Lade...' : '(mehr Infos)'}
+                  {profileLoading ? t('useinfo_loading') : `(${t('useinfo_more')})`}
                 </button>
               </span>
             </div>
             {showProfileInfo && (
               <div className="rounded-md border bg-muted/50 p-2 text-xs max-h-40 overflow-y-auto">
-                <p className="font-medium mb-1">Folgende Infos über dich können von der KI genutzt werden:</p>
+                <p className="font-medium mb-1">{t('profile_preamble')}</p>
                 {profileData ? Object.values(profileData).map((v, i) => (
                   <span key={i}>{i > 0 && ", "}{typeof v === "object" ? JSON.stringify(v) : String(v)}</span>
                 )) : (
-                  <span className="text-muted-foreground">Profil konnte nicht geladen werden</span>
+                  <span className="text-muted-foreground">{t('useinfo_error')}</span>
                 )}
               </div>
             )}
@@ -769,8 +797,8 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
                     <IconLoader2 className="h-7 w-7 text-primary animate-spin" />
                   </div>
                   <div className="text-center">
-                    <p className="text-sm font-medium">KI analysiert...</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">Felder werden automatisch ausgefüllt</p>
+                    <p className="text-sm font-medium">{t('scan_analyzing')}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{t('scan_analyzing_sub')}</p>
                   </div>
                 </div>
               ) : scanSuccess ? (
@@ -779,8 +807,8 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
                     <IconCircleCheck className="h-7 w-7 text-green-600 dark:text-green-400" />
                   </div>
                   <div className="text-center">
-                    <p className="text-sm font-medium text-green-700 dark:text-green-400">Felder ausgefüllt!</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">Prüfe die Werte und passe sie ggf. an</p>
+                    <p className="text-sm font-medium text-green-700 dark:text-green-400">{t('scan_success')}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{t('scan_success_sub')}</p>
                   </div>
                 </div>
               ) : (
@@ -789,7 +817,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
                     <IconPhotoPlus className="h-7 w-7 text-primary/70" />
                   </div>
                   <div className="text-center">
-                    <p className="text-sm font-medium">Foto oder Dokument hierher ziehen oder auswählen</p>
+                    <p className="text-sm font-medium">{t('scan_upload')}</p>
                   </div>
                 </div>
               )}
@@ -813,11 +841,11 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
             <div className="grid grid-cols-3 gap-2">
               <Button type="button" variant="outline" size="sm" className="h-10 text-xs" disabled={scanning}
                 onClick={e => { e.stopPropagation(); cameraInputRef.current?.click(); }}>
-                <IconCamera className="h-3.5 w-3.5 mr-1" />Kamera
+                <IconCamera className="h-3.5 w-3.5 mr-1" />{t('scan_camera_btn')}
               </Button>
               <Button type="button" variant="outline" size="sm" className="h-10 text-xs" disabled={scanning}
                 onClick={e => { e.stopPropagation(); fileInputRef.current?.click(); }}>
-                <IconUpload className="h-3.5 w-3.5 mr-1" />Foto wählen
+                <IconUpload className="h-3.5 w-3.5 mr-1" />{t('scan_file_btn')}
               </Button>
               <Button type="button" variant="outline" size="sm" className="h-10 text-xs" disabled={scanning}
                 onClick={e => {
@@ -828,13 +856,13 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
                     setTimeout(() => { if (fileInputRef.current) fileInputRef.current.accept = 'image/*,application/pdf'; }, 100);
                   }
                 }}>
-                <IconFileText className="h-3.5 w-3.5 mr-1" />Dokument
+                <IconFileText className="h-3.5 w-3.5 mr-1" />{t('scan_doc_btn')}
               </Button>
             </div>
 
             <div className="relative">
               <Textarea
-                placeholder="Text eingeben oder einfügen, z.B. Notizen, E-Mails, Beschreibungen..."
+                placeholder={t('scan_text_placeholder')}
                 value={aiText}
                 onChange={e => {
                   setAiText(e.target.value);
@@ -862,7 +890,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
                     if (text) setAiText(prev => prev ? prev + '\n' + text : text);
                   } catch {}
                 }}
-                title="Paste"
+                title={t('paste')}
               >
                 <IconClipboard className="h-4 w-4" />
               </button>
@@ -876,7 +904,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
                 disabled={scanning}
                 onClick={() => handleAiExtract()}
               >
-                <IconSparkles className="h-3.5 w-3.5 mr-1.5" />Analysieren
+                <IconSparkles className="h-3.5 w-3.5 mr-1.5" />{t('scan_text_analyze')}
               </Button>
             )}
           </div>
@@ -888,9 +916,25 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
               const renderField = (k: string) => {
                 const inlineHints = computedLayout.anchors[k] ?? [];
                 const refs = applookupRefs[k] ?? [];
+                // A field the plan gives to a TOOL. On CREATE it is not shown
+                // at all — the value does not exist yet and typing one only
+                // gets overwritten. On EDIT it stays a normal input with a
+                // note: when a tool could not compose its value (a missing
+                // ingredient), this is the only place to repair the record.
+                if (SYSTEM_ASSIGNED.includes(k) && !recordId) {
+                  return (
+                    <div key={k} className="space-y-1.5 min-w-0">
+                      <Label>{fieldLabel('ressourcen_links', k)}</Label>
+                      <p className="text-sm text-muted-foreground">{t('assigned_by_system')}</p>
+                    </div>
+                  );
+                }
                 return (
                   <div key={k} className="space-y-1.5 min-w-0">
                     {fieldBlocks[k]}
+                    {SYSTEM_ASSIGNED.includes(k) && (
+                      <p className="text-xs text-muted-foreground">{t('assigned_by_system')}</p>
+                    )}
                     {refs.map(({ lookupKey }) => {
                       // Show the live numeric value the formula will pull from
                       // the selected lookup target (e.g. "Monatspreis: 34,90 €"
@@ -971,7 +1015,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
             {showErrors && missingRequired.length > 0 && (
               <p className="text-xs text-destructive flex items-center gap-1.5" role="alert">
                 <IconAlertCircle className="h-3.5 w-3.5 shrink-0" />
-                Bitte fülle die markierten Pflichtfelder aus.
+                {t('missing_required')}
               </p>
             )}
             {recordId && (
@@ -987,13 +1031,13 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
             </div>
           )}
           <DialogFooter className="sticky bottom-0 border-t bg-background/95 backdrop-blur px-6 py-3 gap-2 max-sm:flex-row">
-            <Button type="button" variant="outline" onClick={onClose} className="max-sm:h-12 max-sm:flex-1 max-sm:text-base">Abbrechen</Button>
+            <Button type="button" variant="outline" onClick={onClose} className="max-sm:h-12 max-sm:flex-1 max-sm:text-base">{t('cancel')}</Button>
             <Button
               type="submit"
               className="max-sm:h-12 max-sm:flex-1 max-sm:text-base"
               disabled={saving || !isDirty || (showErrors && missingRequired.length > 0)}
             >
-              {saving ? 'Speichern...' : defaultValues ? 'Speichern' : 'Erstellen'}
+              {saving ? t('saving') : defaultValues ? t('save') : t('create')}
             </Button>
           </DialogFooter>
         </form>
