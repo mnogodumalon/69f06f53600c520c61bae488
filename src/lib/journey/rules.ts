@@ -10,6 +10,7 @@
  * signal, not a gate.
  */
 import { appLabel, fieldLabel, lookupLabel } from '@/i18n';
+import { formatDate, formatDateTime } from '@/lib/formatters';
 import { policyLabel } from './policy';
 import { LOOKUP_OPTIONS } from '@/types/app';
 
@@ -18,7 +19,7 @@ export type EntityKey = 'ressourcen_links' | 'kategorien';
 /** The text fields of each entity — what a search may run over (generated;
  *  `never` for an entity without text of its own, e.g. a link table). */
 export interface StringFields {
-  "ressourcen_links": "ressource_datei_url" | "ressource_titel" | "ressource_url" | "autor_quelle" | "beschreibung_ressource";
+  "ressourcen_links": "ressource_datei_url" | "autor_quelle" | "ressource_titel" | "ressource_url" | "beschreibung_ressource";
   "kategorien": "kategoriename" | "icon_emoji" | "beschreibung_kategorie" | "kategorie_datei_url";
 }
 export type StringFieldKey<E extends EntityKey> = E extends keyof StringFields ? StringFields[E] : never;
@@ -138,6 +139,15 @@ export const FIELD_RULES: Record<EntityKey, Record<string, FieldRule>> = {
       "targetAppId": "69f06f3e3a813fc677f868d1",
       "targetEntity": "kategorien"
     },
+    "autor_quelle": {
+      "key": "autor_quelle",
+      "fulltype": "string/text",
+      "kind": "text",
+      "required": false,
+      "label": "Autor / Quelle",
+      "writable": true,
+      "maxLength": 4000
+    },
     "ressource_titel": {
       "key": "ressource_titel",
       "fulltype": "string/text",
@@ -172,15 +182,6 @@ export const FIELD_RULES: Record<EntityKey, Record<string, FieldRule>> = {
       "label": "URL / Link",
       "writable": true,
       "autoComplete": "url"
-    },
-    "autor_quelle": {
-      "key": "autor_quelle",
-      "fulltype": "string/text",
-      "kind": "text",
-      "required": false,
-      "label": "Autor / Quelle",
-      "writable": true,
-      "maxLength": 4000
     },
     "sprache": {
       "key": "sprache",
@@ -340,7 +341,7 @@ export const SHAPES: Record<EntityKey, Shape[]> = {
  *  this name (`ctx.ref('gast')` in `toItem`). */
 export const DISPLAY_FIELDS: Record<EntityKey, string[]> = {
   "ressourcen_links": [
-    "ressource_titel"
+    "autor_quelle"
   ],
   "kategorien": [
     "kategoriename"
@@ -352,8 +353,17 @@ export const DISPLAY_FIELDS: Record<EntityKey, string[]> = {
 /** A display-field value as text: strings as they are, a lookup `{ key, label }`
  *  (either door hydrates lookups to objects) by its label — an entity whose
  *  only title-like field is a lookup/select otherwise had no name at all. */
-function displayPart(v: unknown): string {
-  if (typeof v === 'string') return v.trim();
+/** A date reads as a date (a target whose only readable fields are `beginn`/`ende` — Doodle KB 6),
+ *  a number as a number; a record URL or a bare id is never a name (0.0.389). */
+export function displayPart(v: unknown): string {
+  if (typeof v === 'string') {
+    const s = v.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return formatDate(s);
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) return formatDateTime(s);
+    if (/^https?:\/\//.test(s) || /^[0-9a-f]{24}$/i.test(s)) return '';
+    return s;
+  }
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '';
   if (v && typeof v === 'object' && 'label' in v) {
     const l = (v as { label?: unknown }).label;
     return l === null || l === undefined ? '' : String(l).trim();
@@ -400,6 +410,15 @@ export function optionsOf(entity: EntityKey, key: string): Array<{ key: string; 
   if (generated && generated.length) return generated.map(o => ({ key: o.key, label: o.label }));
   const keys = ruleOf(entity, key)?.options ?? [];
   return keys.map(k => ({ key: k, label: lookupLabel(entity, key, k) ?? k }));
+}
+
+/** „Nicht ausgefüllt“ for a required field, by its kind: a checkbox that is
+ *  `false` is NOT filled — the person did not consent (live 03.11.2026: a
+ *  consent page validated with the box unticked and the grant took it). Every
+ *  other kind is isEmptyValue. */
+export function isUnfilled(entity: EntityKey, key: string, v: unknown): boolean {
+  if (ruleOf(entity, key)?.kind === 'bool') return v !== true;
+  return isEmptyValue(v);
 }
 
 export function isEmptyValue(v: unknown): boolean {

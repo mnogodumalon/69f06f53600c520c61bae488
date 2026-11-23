@@ -24,7 +24,7 @@ import { labelOf, type EntityKey } from './rules';
 
 /** The writable fields of each entity — the keys a message may address (generated). */
 export interface MessageFields {
-  "ressourcen_links": "ressource_datei_url" | "ressource_kategorie" | "ressource_titel" | "ressourcentyp" | "ressource_url" | "autor_quelle" | "sprache" | "bewertung" | "kostenlos" | "beschreibung_ressource";
+  "ressourcen_links": "ressource_datei_url" | "ressource_kategorie" | "autor_quelle" | "ressource_titel" | "ressourcentyp" | "ressource_url" | "sprache" | "bewertung" | "kostenlos" | "beschreibung_ressource";
   "kategorien": "kategoriename" | "themenbereich" | "farbe" | "icon_emoji" | "beschreibung_kategorie" | "kategorie_datei_url";
 }
 export type MessageFieldKey<E extends EntityKey> = E extends keyof MessageFields ? MessageFields[E] : never;

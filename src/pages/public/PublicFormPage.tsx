@@ -42,6 +42,7 @@ import {
 } from '@/lib/journey';
 import { createPublicPort } from '@/lib/journey/publicPort';
 import { requiredMessage } from '@/lib/journey/messages';
+import { displayPart } from '@/lib/journey/rules';
 
 // Public form page — the anonymous side of "Öffentliche Formulare".
 //
@@ -333,7 +334,7 @@ export default function PublicFormPage() {
             const records = await listPublicRecords(cfg, pg, { appId: f.target_app_id!, limit: 500 });
             loaded[f.key] = Object.entries(records).map(([id, rec]) => ({
               id: rec.id ?? id,
-              label: String((f.display_field && rec.fields[f.display_field]) ?? id),
+              label: (f.display_field ? displayPart(rec.fields[f.display_field]) : '') || id,
             }));
             // The summary and the success facts show names, not ids.
             for (const opt of loaded[f.key]) form.remember(opt.id, opt.label);

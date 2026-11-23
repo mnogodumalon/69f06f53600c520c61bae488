@@ -7,6 +7,7 @@ import {
 import { t, appLabel, fieldLabel } from '@/i18n';
 import { MediaThumbnail } from '@/components/widgets/MediaViewer';
 import { usePermissions } from '@/lib/permissions';
+import { displayNameOf } from '@/lib/journey/rules';
 
 export interface RessourcenLinksDetailsProps {
   /** Der Record — enriched oder roh; alle Felder werden hier gerendert. */
@@ -34,10 +35,10 @@ export function RessourcenLinksDetails({
             <MediaThumbnail src={record.fields.ressource_datei as string} fit="contain" className="max-h-64 w-full rounded-lg" />
           ) : '—'}
         </RecordField>
+        <RecordField label={fieldLabel('ressourcen_links', 'autor_quelle')} value={record.fields.autor_quelle} format="text" />
         <RecordField label={fieldLabel('ressourcen_links', 'ressource_titel')} value={record.fields.ressource_titel} format="text" />
         <RecordField label={fieldLabel('ressourcen_links', 'ressourcentyp')} value={record.fields.ressourcentyp} format="pill" />
         <RecordField label={fieldLabel('ressourcen_links', 'ressource_url')} value={record.fields.ressource_url} format="url" />
-        <RecordField label={fieldLabel('ressourcen_links', 'autor_quelle')} value={record.fields.autor_quelle} format="text" />
         <RecordField label={fieldLabel('ressourcen_links', 'sprache')} value={record.fields.sprache} format="pill" />
         <RecordField label={fieldLabel('ressourcen_links', 'bewertung')} value={record.fields.bewertung} format="pill" />
         <RecordField label={fieldLabel('ressourcen_links', 'kostenlos')} value={record.fields.kostenlos} format="bool" />
@@ -48,7 +49,7 @@ export function RessourcenLinksDetails({
       <RecordSection title={t('relations')} cols={1}>
         <RecordRelation
           label={fieldLabel('ressourcen_links', 'ressource_kategorie')}
-          name={ressource_kategorieTarget?.fields.kategoriename ?? '—'}
+          name={ressource_kategorieTarget ? (displayNameOf('kategorien', ressource_kategorieTarget.fields as Record<string, unknown>) || '—') : '—'}
           meta={[ressource_kategorieTarget?.fields.icon_emoji].filter(Boolean).join(' · ') || undefined}
           onClick={ressource_kategorieTarget && onOpenKategorien ? () => onOpenKategorien!(ressource_kategorieTarget!) : undefined}
         />

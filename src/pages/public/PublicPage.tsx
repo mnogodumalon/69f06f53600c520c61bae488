@@ -1,9 +1,12 @@
-import { Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import PublicFormPage from '@/pages/public/PublicFormPage';
+// Lazy: the generic form renderer (and the DatePicker it carries) only loads
+// when a config-driven page needs it — a bespoke page never pays for it (P-2).
+const PublicFormPage = lazy(() => import('@/pages/public/PublicFormPage'));
 import { PUBLIC_PAGES } from '@/pages/public/registry';
-import { loadPublicPagesConfig, type PublicPagesConfig } from '@/lib/publicClient';
-import { initPublicLocale } from '@/i18n';
+import { checkDoorLink, loadPublicPagesConfig, type PublicPagesConfig } from '@/lib/publicClient';
+import { PublicShell } from '@/components/PublicShell';
+import { initPublicLocale, tx } from '@/i18n';
 
 const APP_TITLE = 'KI-Wissensdatenbank';
 
@@ -38,6 +41,21 @@ export default function PublicPage() {
     return () => { cancelled = true; };
   }, [slug]);
 
+  // EF-57: a page reached only through a record's doors has no page-wide grant. A link
+  // without doors, or with doors that are gone (renewed, the record deleted), opens NOTHING —
+  // the visitor reads one clear sentence, never an empty table, never another record's data.
+  const gate = useDoorGate(slug);
+  if (gate === 'checking') return null;
+  if (gate === 'invalid') {
+    return (
+      <PublicShell>
+        <p role="alert" data-public-link-invalid="" className="text-sm">
+          {tx('Dieser Link ist nicht mehr gültig. Bitte frage den Organisator nach einem neuen.')}
+        </p>
+      </PublicShell>
+    );
+  }
+
   const Custom = slug ? PUBLIC_PAGES[slug] : undefined;
   if (Custom) {
     return (
@@ -46,5 +64,19 @@ export default function PublicPage() {
       </Suspense>
     );
   }
-  return <PublicFormPage />;
+  return <Suspense fallback={null}><PublicFormPage /></Suspense>;
+}
+
+type DoorGate = 'checking' | 'open' | 'invalid';
+
+function useDoorGate(slug: string | undefined): DoorGate {
+  const [gate, setGate] = useState<DoorGate>('checking');
+  const hash = typeof window !== 'undefined' ? window.location.hash : '';
+  useEffect(() => {
+    let alive = true;
+    setGate('checking');
+    (slug ? checkDoorLink(slug, hash) : Promise.resolve('open' as const)).then(g => { if (alive) setGate(g); });
+    return () => { alive = false; };
+  }, [slug, hash]);
+  return gate;
 }

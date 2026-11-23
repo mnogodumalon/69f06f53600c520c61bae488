@@ -21,6 +21,11 @@
           "target_entity": "Kategorien"
         },
         {
+          "key": "autor_quelle",
+          "label": "Autor / Quelle",
+          "type": "string/text"
+        },
+        {
           "key": "ressource_titel",
           "label": "Titel der Ressource",
           "type": "string/text"
@@ -45,11 +50,6 @@
           "type": "string/url"
         },
         {
-          "key": "autor_quelle",
-          "label": "Autor / Quelle",
-          "type": "string/text"
-        },
-        {
           "key": "beschreibung_ressource",
           "label": "Kurzbeschreibung der Ressource",
           "type": "string/textarea"
@@ -70,6 +70,12 @@
             "type": "applookup/select",
             "required": false,
             "target_entity": "Kategorien"
+          },
+          {
+            "key": "autor_quelle",
+            "label": "Autor / Quelle",
+            "type": "string/text",
+            "required": false
           },
           {
             "key": "ressource_titel",
@@ -117,12 +123,6 @@
             "key": "ressource_url",
             "label": "URL / Link",
             "type": "string/url",
-            "required": false
-          },
-          {
-            "key": "autor_quelle",
-            "label": "Autor / Quelle",
-            "type": "string/text",
             "required": false
           },
           {

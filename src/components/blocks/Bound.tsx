@@ -1,9 +1,11 @@
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
-import { DatePicker } from '@/components/DatePicker';
+// Lazy: the DatePicker (calendar, popover, date-fns locales — ~140 KB) loads only
+// where a date field renders; a public page without one never pays for it (P-3).
+const DatePicker = lazy(() => import('@/components/DatePicker').then(m => ({ default: m.DatePicker })));
 import { ChoiceGroup } from '@/components/blocks/ChoiceGroup';
 import { FileField } from '@/components/blocks/FileField';
 import { Field, useEnclosingField } from '@/components/blocks/Field';
@@ -94,7 +96,11 @@ export function Bound({ form, name, label, hint, placeholder, rows = 3, allowCle
       node = <Textarea {...form.field(name)} rows={rows} placeholder={placeholder} />;
       break;
     case 'date':
-      node = <DatePicker {...form.date(name)} placeholder={placeholder} />;
+      node = (
+        <Suspense fallback={<Input id={form.fieldId(name)} placeholder={placeholder} disabled />}>
+          <DatePicker {...form.date(name)} placeholder={placeholder} />
+        </Suspense>
+      );
       break;
     case 'choice':
       node = <ChoiceGroup {...form.choice(name)} allowClear={allowClear} />;
@@ -103,7 +109,7 @@ export function Bound({ form, name, label, hint, placeholder, rows = 3, allowCle
       node = <FileField {...form.file(name)} />;
       break;
     default:
-      node = <Input {...(rule?.kind === 'number' ? form.number(name) : form.field(name))} placeholder={placeholder} />;
+      node = <Input {...(rule?.kind === 'number' ? form.number(name) : form.field(name))} placeholder={placeholder} className="max-sm:h-11" />;
   }
   if (enclosed) return node;
   return (

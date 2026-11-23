@@ -24,7 +24,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { ComputedContext } from '@/config/form-enhancements/types';
-import { applyFieldOrder, flattenFieldOrder, applyDefaults, evalComputed, numberInputProps, clampNumberValue, classifyComputed, extractApplookupRefs, mergeApplookupRefs, resolveApplookupRef } from '@/config/form-enhancements/types';
+import { applyFieldOrder, flattenFieldOrder, applyDefaults, evalComputed, numberInputProps, clampNumberValue, classifyComputed, extractApplookupRefs, mergeApplookupRefs, resolveApplookupRef, dialogLabel, dropHidden } from '@/config/form-enhancements/types';
 import { formEnhancements, computedDeps, computedApplookupRefs } from '@/config/form-enhancements/Kategorien';
 import { AttachmentsSection } from '@/components/AttachmentsSection';
 import { requiredMessage } from '@/lib/journey/messages';
@@ -96,6 +96,7 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
   }, [fields, normalizedDefaults]);
   // Fields the plan assigns to a tool (empty without a plan).
   const SYSTEM_ASSIGNED: string[] = [];
+  const PLAN_CREATE_PRESETS: Record<string, unknown> = {};
   const [showErrors, setShowErrors] = useState(false);
   const REQUIRED_FIELDS = ['kategoriename', 'themenbereich', 'farbe'] as const;
   const missingRequired = REQUIRED_FIELDS.filter(k => {
@@ -151,7 +152,7 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
 
   useEffect(() => {
     if (open) {
-      setFields(applyDefaults(normalizedDefaults ?? {}, formEnhancements.defaults) as Partial<Kategorien['fields']>);
+      setFields(applyDefaults({ ...(recordId ? {} : normalizeDefaults(PLAN_CREATE_PRESETS)), ...(normalizedDefaults ?? {}) }, formEnhancements.defaults) as Partial<Kategorien['fields']>);
       setPreview(null);
       setScanSuccess(false);
       setAiText('');
@@ -317,14 +318,18 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
     }
   }, []);
 
-  const DIALOG_INTENT = defaultValues
-    ? t('edit_entity', { entity: appLabel('kategorien') })
-    : t('new_entity', { entity: appLabel('kategorien') });
+  // EDIT is a record, not a prefill: openCreate(defaults) used to read „bearbeiten“
+  // (acceptance 4, L-42) because the title keyed on defaultValues
+  const DIALOG_INTENT = recordId
+    ? (formEnhancements.title?.edit ?? t('edit_entity', { entity: appLabel('kategorien') }))
+    : (formEnhancements.title?.create ?? t('new_entity', { entity: appLabel('kategorien') }));
+  // the dialog's word for a field — the config may rename it (S-3)
+  const labelFor = (k: string) => dialogLabel(formEnhancements, k, fieldLabel('kategorien', k));
 
   const fieldBlocks: Record<string, React.ReactNode> = {
     'kategorie_datei': (
       <div key="kategorie_datei" className="space-y-1.5">
-        <Label htmlFor="kategorie_datei">{fieldLabel('kategorien', 'kategorie_datei')}</Label>
+        <Label htmlFor="kategorie_datei">{labelFor('kategorie_datei')}</Label>
         {fields.kategorie_datei ? (
           <div className="flex items-center gap-3 rounded-lg border p-2">
             <div className="relative h-14 w-14 shrink-0 rounded-md bg-muted overflow-hidden">
@@ -394,7 +399,7 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
     ),
     'kategoriename': (
       <div key="kategoriename" className="space-y-1.5">
-        <Label htmlFor="kategoriename">{fieldLabel('kategorien', 'kategoriename')} <span className="text-destructive" aria-hidden="true">*</span></Label>
+        <Label htmlFor="kategoriename">{labelFor('kategoriename')} <span className="text-destructive" aria-hidden="true">*</span></Label>
         <Input
           id="kategoriename"
           placeholder=""
@@ -409,7 +414,7 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
     ),
     'themenbereich': (
       <div key="themenbereich" className="space-y-1.5">
-        <Label htmlFor="themenbereich">{fieldLabel('kategorien', 'themenbereich')} <span className="text-destructive" aria-hidden="true">*</span></Label>
+        <Label htmlFor="themenbereich">{labelFor('themenbereich')} <span className="text-destructive" aria-hidden="true">*</span></Label>
         <Select
           value={lookupKey(fields.themenbereich) ?? ''}
           onValueChange={v => setFields(f => ({ ...f, themenbereich: v === 'none' ? undefined : v as any }))}
@@ -435,7 +440,7 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
     ),
     'farbe': (
       <div key="farbe" className="space-y-1.5">
-        <Label htmlFor="farbe">{fieldLabel('kategorien', 'farbe')} <span className="text-destructive" aria-hidden="true">*</span></Label>
+        <Label htmlFor="farbe">{labelFor('farbe')} <span className="text-destructive" aria-hidden="true">*</span></Label>
         <Select
           value={lookupKey(fields.farbe) ?? ''}
           onValueChange={v => setFields(f => ({ ...f, farbe: v === 'none' ? undefined : v as any }))}
@@ -464,7 +469,7 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
     ),
     'icon_emoji': (
       <div key="icon_emoji" className="space-y-1.5">
-        <Label htmlFor="icon_emoji">{fieldLabel('kategorien', 'icon_emoji')}</Label>
+        <Label htmlFor="icon_emoji">{labelFor('icon_emoji')}</Label>
         <Input
           id="icon_emoji"
           placeholder=""
@@ -475,7 +480,7 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
     ),
     'beschreibung_kategorie': (
       <div key="beschreibung_kategorie" className="space-y-1.5">
-        <Label htmlFor="beschreibung_kategorie">{fieldLabel('kategorien', 'beschreibung_kategorie')}</Label>
+        <Label htmlFor="beschreibung_kategorie">{labelFor('beschreibung_kategorie')}</Label>
         <Textarea
           id="beschreibung_kategorie"
           placeholder=""
@@ -487,7 +492,7 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
     ),
     'kategorie_datei_url': (
       <div key="kategorie_datei_url" className="space-y-1.5">
-        <Label htmlFor="kategorie_datei_url">{fieldLabel('kategorien', 'kategorie_datei_url')}</Label>
+        <Label htmlFor="kategorie_datei_url">{labelFor('kategorie_datei_url')}</Label>
         <Input
           id="kategorie_datei_url"
           type="url"
@@ -499,7 +504,15 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
       </div>
     ),
   };
-  const orderedFields = applyFieldOrder(Object.keys(fieldBlocks), formEnhancements.fieldOrder);
+  // Fields this dialog never shows: the config's `hidden` and the fields the
+  // OVERVIEW changes with its own button (plan.dashboard.writes, how: button —
+  // a control, not a form value; S-3). A required field stays visible.
+  const DASHBOARD_BUTTON_FIELDS: string[] = [];
+  const ALWAYS_SHOWN: string[] = ['kategoriename', 'themenbereich', 'farbe'];
+  // the values the plan's create flow sets itself (fixed:…): preset on create and
+  // not asked — the dialog is the record's door, the flow's rule still holds (S-12)
+  const HIDDEN = new Set<string>([...(formEnhancements.hidden ?? []), ...DASHBOARD_BUTTON_FIELDS, ...(recordId ? [] : Object.keys(PLAN_CREATE_PRESETS))].filter(k => !ALWAYS_SHOWN.includes(k)));
+  const orderedFields = dropHidden(applyFieldOrder(Object.keys(fieldBlocks), formEnhancements.fieldOrder), HIDDEN);
   const orderedFieldsKey = orderedFields.map((it) => typeof it === 'string' ? it : it.row.join('+')).join(',');
 
   // Render-Modell für Computed-Felder:
@@ -780,7 +793,7 @@ export function KategorienDialog({ open, onClose, onSubmit, defaultValues, recor
                 if (SYSTEM_ASSIGNED.includes(k) && !recordId) {
                   return (
                     <div key={k} className="space-y-1.5 min-w-0">
-                      <Label>{fieldLabel('kategorien', k)}</Label>
+                      <Label>{labelFor(k)}</Label>
                       <p className="text-sm text-muted-foreground">{t('assigned_by_system')}</p>
                     </div>
                   );

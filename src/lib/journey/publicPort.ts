@@ -14,8 +14,14 @@
  */
 import {
   createPublicRecord,
+  deletePublicRecord,
+  doorsFromHash,
+  getPublicRecord,
   listPublicRecords,
+  PageUnavailableError,
+  prepareChallenge,
   recordRef,
+  updatePublicRecord,
   type PublicPageConfig,
   type PublicPagesConfig,
 } from '@/lib/publicClient';
@@ -58,10 +64,53 @@ function appIdOf(entity: EntityKey): string {
   return info.appId;
 }
 
-export function createPublicPort(cfg: PublicPagesConfig, page: PublicPageConfig): JourneyPort {
-  const port: JourneyPort = {
+/** The public door with EF-50's two extra ways: a visitor changes or withdraws a record of
+ *  THEIR OWN submission, proven by the submission's key (`useOwnSubmission` drives them).
+ *  `editOwn` is null while the page (or the deployment) does not offer it. */
+export interface PublicJourneyPort extends JourneyPort {
+  editOwn: { entity: string; fields: string[]; keyField: string } | null;
+  updateOwn(entity: EntityKey, id: string, values: Record<string, unknown>, key: string): Promise<JourneyRecord>;
+  removeOwn(entity: EntityKey, id: string, key: string): Promise<void>;
+}
+
+export function createPublicPort(cfg: PublicPagesConfig, page: PublicPageConfig): PublicJourneyPort {
+  // The proof-of-work for every create is solved while the visitor reads and
+  // types, not when they press „Senden“ (Abnahme 7: the confirmation took
+  // 1.8 s, most of it the challenge; PublicFormPage did this, the port did not).
+  // A token goes stale after 4 min — submit then solves a fresh one as before.
+  try {
+    const creates = (page.endpoints ?? []).filter(e => e.op === 'create' && e.app_id);
+    for (const ep of creates.length ? creates : [{ app_id: page.app_id }]) {
+      if (ep.app_id) prepareChallenge(cfg, page, 'POST', `/apps/${ep.app_id}/records`);
+    }
+  } catch { /* a pre-solve never blocks the page */ }
+  const eo = page.edit_own && page.edit_own.app_id && page.edit_own.key_field ? page.edit_own : null;
+  // the page runs on a record's doors (the link carried `tor=`): its parent is read by its single path
+  const doorParent = page.door_per_record && doorsFromHash(page) ? page.door_per_record : null;
+  const linkedId = (): string | null => (page.link_param && typeof window !== 'undefined'
+    ? new URLSearchParams(window.location.hash.split('?')[1] ?? '').get(page.link_param.name) : null);
+  const parentRecord = async (id?: string): Promise<JourneyRecord | null> => {
+    const rid = id ?? linkedId();
+    if (!doorParent || !rid || !/^[a-f0-9]{24}$/i.test(rid)) return null;
+    try {
+      const r = await getPublicRecord(cfg, page, doorParent.app_id, rid);
+      return { id: r.id ?? rid, fields: hydrateLookups(doorParent.entity as EntityKey, (r.fields ?? {}) as Record<string, unknown>), createdAt: r.created_at ?? null };
+    } catch (e) {
+      if (e instanceof PageUnavailableError) return null;      // not this door's record — „gone“, like a list without it
+      throw e;                                                  // a network error stays one (offline way)
+    }
+  };
+  const port: PublicJourneyPort = {
     door: 'public',
+    editOwn: eo ? { entity: eo.entity, fields: [...eo.fields], keyField: eo.key_field } : null,
     async list(entity, opts) {
+      // EF-60: on a page reached through a record's doors the PARENT has no collection — the
+      // read door answers the linked record alone. `list` and `get` of the parent are that one
+      // record, so a page (and freshRef / freshFlag in a submit's check) reads it like any other.
+      if (doorParent && entity === doorParent.entity) {
+        const one = await parentRecord();
+        return one ? [one] : [];
+      }
       const map = await listPublicRecords(cfg, page, {
         appId: appIdOf(entity), limit: opts?.limit ?? 500, offset: opts?.offset,
       });
@@ -85,6 +134,7 @@ export function createPublicPort(cfg: PublicPagesConfig, page: PublicPageConfig)
     },
     // No per-record path on a grant: the page the grant hands out is searched.
     async get(entity, id) {
+      if (doorParent && entity === doorParent.entity) return parentRecord(id);
       const rows = await port.list(entity);
       return rows.find(r => r.id === id) ?? null;
     },
@@ -103,7 +153,24 @@ export function createPublicPort(cfg: PublicPagesConfig, page: PublicPageConfig)
         );
       }
       const r = await createPublicRecord(cfg, target, toWirePayload(entity, values, port));
-      return { id: r.id, fields: hydrateLookups(entity, (r.fields ?? {}) as Record<string, unknown>), createdAt: r.created_at ?? null };
+      return { id: r.id, fields: hydrateLookups(entity, (r.fields ?? {}) as Record<string, unknown>), createdAt: r.created_at ?? null,
+        recordKey: r.record_key ?? null };
+    },
+    // EF-50: the visitor's own record — only the entity the page declared, only its fields
+    async updateOwn(entity, id, values, key) {
+      const appId = appIdOf(entity);
+      if (!eo || eo.app_id !== appId) {
+        throw new JourneyPortError(`This public page lets nobody change '${entity}' records (edit_own: ${eo ? eo.entity : 'none'}).`);
+      }
+      const r = await updatePublicRecord(cfg, page, appId, id, toWirePayload(entity, values, port), key);
+      return { id: r.id ?? id, fields: hydrateLookups(entity, (r.fields ?? {}) as Record<string, unknown>), createdAt: r.created_at ?? null };
+    },
+    async removeOwn(entity, id, key) {
+      const appId = appIdOf(entity);
+      if (!eo || eo.app_id !== appId) {
+        throw new JourneyPortError(`This public page lets nobody withdraw '${entity}' records (edit_own: ${eo ? eo.entity : 'none'}).`);
+      }
+      await deletePublicRecord(cfg, page, appId, id, key);
     },
     ref: (appId, recordId) => recordRef(cfg, page, appId, recordId),
   };

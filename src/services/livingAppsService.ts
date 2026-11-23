@@ -94,6 +94,9 @@ export interface RecordQuery {
   /** Field projection (`field=` repeated). The record's `fields` then holds ONLY these keys. */
   fields?: string[];
   signal?: AbortSignal;
+  /** A read a display surface repeats (polling, a live board): a network failure
+ *  is no toast — the surface keeps its last state and says it is stale (S-9). */
+  silent?: boolean;
 }
 // URLSearchParams encodes spaces as `+` — the API accepts it (verified live
 // 2026-09-02: orderby=r.v_nachname+asc → 200, sorted; filter with + → 200).
@@ -464,7 +467,7 @@ export class LivingAppsService {
     return hydrateRecords(records, 'ressourcen_links');
   }
   static async queryRessourcenLinks(q: RecordQuery = {}): Promise<RessourcenLinks[]> {
-    const data = await callApi('GET', `/apps/${APP_IDS.RESSOURCEN_LINKS}/records${recordQueryString(q)}`, undefined, { signal: q.signal });
+    const data = await callApi('GET', `/apps/${APP_IDS.RESSOURCEN_LINKS}/records${recordQueryString(q)}`, undefined, { signal: q.signal, silent: q.silent });
     const records = Object.entries(data).map(([id, rec]: [string, any]) => ({
       record_id: id, ...rec,
       createdat: rec.created_at ?? '', updatedat: rec.updated_at ?? null,
@@ -489,7 +492,9 @@ export class LivingAppsService {
     return { ...data, record_id: data.id };
   }
   static async deleteRessourcenLink(id: string) {
-    return callApi('DELETE', `/apps/${APP_IDS.RESSOURCEN_LINKS}/records/${id}`);
+    const out = await callApi('DELETE', `/apps/${APP_IDS.RESSOURCEN_LINKS}/records/${id}`);
+    void import('@/lib/publicDoors').then(m => m.deleteDoorsAfterDelete('ressourcen_links', id)).catch(() => {});
+    return out;
   }
 
   // --- KATEGORIEN ---
@@ -502,7 +507,7 @@ export class LivingAppsService {
     return hydrateRecords(records, 'kategorien');
   }
   static async queryKategorien(q: RecordQuery = {}): Promise<Kategorien[]> {
-    const data = await callApi('GET', `/apps/${APP_IDS.KATEGORIEN}/records${recordQueryString(q)}`, undefined, { signal: q.signal });
+    const data = await callApi('GET', `/apps/${APP_IDS.KATEGORIEN}/records${recordQueryString(q)}`, undefined, { signal: q.signal, silent: q.silent });
     const records = Object.entries(data).map(([id, rec]: [string, any]) => ({
       record_id: id, ...rec,
       createdat: rec.created_at ?? '', updatedat: rec.updated_at ?? null,
@@ -527,7 +532,9 @@ export class LivingAppsService {
     return { ...data, record_id: data.id };
   }
   static async deleteKategorienEntry(id: string) {
-    return callApi('DELETE', `/apps/${APP_IDS.KATEGORIEN}/records/${id}`);
+    const out = await callApi('DELETE', `/apps/${APP_IDS.KATEGORIEN}/records/${id}`);
+    void import('@/lib/publicDoors').then(m => m.deleteDoorsAfterDelete('kategorien', id)).catch(() => {});
+    return out;
   }
 
 }

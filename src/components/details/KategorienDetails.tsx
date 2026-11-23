@@ -8,6 +8,7 @@ import { t, appLabel, fieldLabel } from '@/i18n';
 import { MediaThumbnail } from '@/components/widgets/MediaViewer';
 import { SatelliteSection } from '@/components/SatelliteSection';
 import { usePermissions } from '@/lib/permissions';
+import { displayNameOf } from '@/lib/journey/rules';
 
 export interface KategorienDetailsProps {
   /** Der Record — enriched oder roh; alle Felder werden hier gerendert. */
@@ -47,7 +48,7 @@ export function KategorienDetails({
       <SatelliteSection
         title={appLabel('ressourcen_links')}
         items={ressourcenLinksList.filter(r => extractRecordId(r.fields.ressource_kategorie) === record.record_id)}
-        map={r => ({ name: r.fields.ressource_titel ?? appLabel('ressourcen_links'), meta: undefined })}
+        map={r => ({ name: displayNameOf('ressourcen_links', r.fields as Record<string, unknown>) || appLabel('ressourcen_links'), meta: undefined })}
         onOpen={onOpenRessourcenLinks}
         onAdd={onAddRessourcenLinks}
         getKey={r => r.record_id}

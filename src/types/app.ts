@@ -43,10 +43,10 @@ export interface RessourcenLinks {
     ressource_datei_url?: string;
     ressource_datei?: string;
     ressource_kategorie?: RecordUrl; // applookup -> URL zu 'Kategorien' Record
+    autor_quelle?: string;
     ressource_titel?: string;
     ressourcentyp?: LookupValue;
     ressource_url?: string;
-    autor_quelle?: string;
     sprache?: LookupValue;
     bewertung?: LookupValue;
     kostenlos?: boolean;
@@ -106,10 +106,10 @@ export const FIELD_TYPES: Record<string, Record<string, string>> = {
     'ressource_datei_url': 'string/url',
     'ressource_datei': 'file',
     'ressource_kategorie': 'applookup/select',
+    'autor_quelle': 'string/text',
     'ressource_titel': 'string/text',
     'ressourcentyp': 'lookup/select',
     'ressource_url': 'string/url',
-    'autor_quelle': 'string/text',
     'sprache': 'lookup/radio',
     'bewertung': 'lookup/radio',
     'kostenlos': 'bool',

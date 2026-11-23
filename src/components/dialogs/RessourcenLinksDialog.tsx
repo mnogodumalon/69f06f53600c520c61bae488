@@ -25,10 +25,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { ComputedContext } from '@/config/form-enhancements/types';
-import { applyFieldOrder, flattenFieldOrder, applyDefaults, evalComputed, numberInputProps, clampNumberValue, classifyComputed, extractApplookupRefs, mergeApplookupRefs, resolveApplookupRef } from '@/config/form-enhancements/types';
+import { applyFieldOrder, flattenFieldOrder, applyDefaults, evalComputed, numberInputProps, clampNumberValue, classifyComputed, extractApplookupRefs, mergeApplookupRefs, resolveApplookupRef, dialogLabel, dropHidden } from '@/config/form-enhancements/types';
 import { formEnhancements, computedDeps, computedApplookupRefs } from '@/config/form-enhancements/RessourcenLinks';
 import { AttachmentsSection } from '@/components/AttachmentsSection';
 import { requiredMessage } from '@/lib/journey/messages';
+import { displayNameOf } from '@/lib/journey/rules';
 import { t, appLabel, fieldLabel, lookupLabel, localeTag, CURRENCY } from '@/i18n';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -127,6 +128,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
   }
   // Fields the plan assigns to a tool (empty without a plan).
   const SYSTEM_ASSIGNED: string[] = [];
+  const PLAN_CREATE_PRESETS: Record<string, unknown> = {};
   const [showErrors, setShowErrors] = useState(false);
   const REQUIRED_FIELDS = ['ressource_titel', 'ressourcentyp'] as const;
   const missingRequired = REQUIRED_FIELDS.filter(k => {
@@ -183,7 +185,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
 
   useEffect(() => {
     if (open) {
-      setFields(applyDefaults(normalizedDefaults ?? {}, formEnhancements.defaults) as Partial<RessourcenLinks['fields']>);
+      setFields(applyDefaults({ ...(recordId ? {} : normalizeDefaults(PLAN_CREATE_PRESETS)), ...(normalizedDefaults ?? {}) }, formEnhancements.defaults) as Partial<RessourcenLinks['fields']>);
       setPreview(null);
       setScanSuccess(false);
       setAiText('');
@@ -283,7 +285,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
         }
       }
       const photoContext = contextParts.length ? contextParts.join('\n') : undefined;
-      const schema = `{\n  "ressource_datei_url": string | null, // URL zur Ressource-Datei\n  "ressource_kategorie": string | null, // Display name from Kategorien (see <available-records>)\n  "ressource_titel": string | null, // Titel der Ressource\n  "ressourcentyp": LookupValue | null, // Ressourcentyp (select one key: "artikel" | "video" | "buch" | "website" | "paper" | "kurs" | "podcast") mapping: artikel=📄 Artikel, video=🎥 Video, buch=📘 Buch, website=🌐 Website, paper=📑 Paper / Studie, kurs=🎓 Online-Kurs, podcast=🎙️ Podcast\n  "ressource_url": string | null, // URL / Link\n  "autor_quelle": string | null, // Autor / Quelle\n  "sprache": LookupValue | null, // Sprache (select one key: "deutsch" | "englisch" | "andere") mapping: deutsch=🇩🇪 Deutsch, englisch=🇬🇧 Englisch, andere=🌍 Andere\n  "bewertung": LookupValue | null, // Qualitätsbewertung (select one key: "grundlegend" | "empfehlenswert" | "hervorragend") mapping: grundlegend=⭐ Grundlegend – guter Einstieg, empfehlenswert=⭐⭐ Empfehlenswert – solide Vertiefung, hervorragend=⭐⭐⭐ Hervorragend – Pflichtlektüre\n  "kostenlos": boolean | null, // Kostenlos verfügbar\n  "beschreibung_ressource": string | null, // Kurzbeschreibung der Ressource\n}`;
+      const schema = `{\n  "ressource_datei_url": string | null, // URL zur Ressource-Datei\n  "ressource_kategorie": string | null, // Display name from Kategorien (see <available-records>)\n  "autor_quelle": string | null, // Autor / Quelle\n  "ressource_titel": string | null, // Titel der Ressource\n  "ressourcentyp": LookupValue | null, // Ressourcentyp (select one key: "artikel" | "video" | "buch" | "website" | "paper" | "kurs" | "podcast") mapping: artikel=📄 Artikel, video=🎥 Video, buch=📘 Buch, website=🌐 Website, paper=📑 Paper / Studie, kurs=🎓 Online-Kurs, podcast=🎙️ Podcast\n  "ressource_url": string | null, // URL / Link\n  "sprache": LookupValue | null, // Sprache (select one key: "deutsch" | "englisch" | "andere") mapping: deutsch=🇩🇪 Deutsch, englisch=🇬🇧 Englisch, andere=🌍 Andere\n  "bewertung": LookupValue | null, // Qualitätsbewertung (select one key: "grundlegend" | "empfehlenswert" | "hervorragend") mapping: grundlegend=⭐ Grundlegend – guter Einstieg, empfehlenswert=⭐⭐ Empfehlenswert – solide Vertiefung, hervorragend=⭐⭐⭐ Hervorragend – Pflichtlektüre\n  "kostenlos": boolean | null, // Kostenlos verfügbar\n  "beschreibung_ressource": string | null, // Kurzbeschreibung der Ressource\n}`;
       const raw = await extractFromInput<Record<string, unknown>>(schema, {
         dataUri: uri,
         userText: aiText.trim() || undefined,
@@ -357,14 +359,18 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
     }
   }, []);
 
-  const DIALOG_INTENT = defaultValues
-    ? t('edit_entity', { entity: appLabel('ressourcen_links') })
-    : t('new_entity', { entity: appLabel('ressourcen_links') });
+  // EDIT is a record, not a prefill: openCreate(defaults) used to read „bearbeiten“
+  // (acceptance 4, L-42) because the title keyed on defaultValues
+  const DIALOG_INTENT = recordId
+    ? (formEnhancements.title?.edit ?? t('edit_entity', { entity: appLabel('ressourcen_links') }))
+    : (formEnhancements.title?.create ?? t('new_entity', { entity: appLabel('ressourcen_links') }));
+  // the dialog's word for a field — the config may rename it (S-3)
+  const labelFor = (k: string) => dialogLabel(formEnhancements, k, fieldLabel('ressourcen_links', k));
 
   const fieldBlocks: Record<string, React.ReactNode> = {
     'ressource_datei_url': (
       <div key="ressource_datei_url" className="space-y-1.5">
-        <Label htmlFor="ressource_datei_url">{fieldLabel('ressourcen_links', 'ressource_datei_url')}</Label>
+        <Label htmlFor="ressource_datei_url">{labelFor('ressource_datei_url')}</Label>
         <Input
           id="ressource_datei_url"
           type="url"
@@ -377,7 +383,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
     ),
     'ressource_datei': (
       <div key="ressource_datei" className="space-y-1.5">
-        <Label htmlFor="ressource_datei">{fieldLabel('ressourcen_links', 'ressource_datei')}</Label>
+        <Label htmlFor="ressource_datei">{labelFor('ressource_datei')}</Label>
         {fields.ressource_datei ? (
           <div className="flex items-center gap-3 rounded-lg border p-2">
             <div className="relative h-14 w-14 shrink-0 rounded-md bg-muted overflow-hidden">
@@ -447,13 +453,13 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
     ),
     'ressource_kategorie': (
       <div key="ressource_kategorie" className="space-y-1.5">
-        <Label htmlFor="ressource_kategorie">{fieldLabel('ressourcen_links', 'ressource_kategorie')}</Label>
+        <Label htmlFor="ressource_kategorie">{labelFor('ressource_kategorie')}</Label>
         <Combobox
           id="ressource_kategorie"
           placeholder=""
           items={kategorienListAll.map(r => ({
             id: r.record_id,
-            label: String(r.fields.kategoriename ?? r.record_id),
+            label: displayNameOf('kategorien', r.fields as Record<string, unknown>) || r.record_id,
           }))}
           value={extractRecordId(fields.ressource_kategorie)}
           onChange={id => setFields(f => ({ ...f, ressource_kategorie: id ? createRecordUrl(APP_IDS.KATEGORIEN, id) : undefined }))}
@@ -462,9 +468,20 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
         />
       </div>
     ),
+    'autor_quelle': (
+      <div key="autor_quelle" className="space-y-1.5">
+        <Label htmlFor="autor_quelle">{labelFor('autor_quelle')}</Label>
+        <Input
+          id="autor_quelle"
+          placeholder=""
+          value={fields.autor_quelle ?? ''}
+          onChange={e => setFields(f => ({ ...f, autor_quelle: e.target.value }))}
+        />
+      </div>
+    ),
     'ressource_titel': (
       <div key="ressource_titel" className="space-y-1.5">
-        <Label htmlFor="ressource_titel">{fieldLabel('ressourcen_links', 'ressource_titel')} <span className="text-destructive" aria-hidden="true">*</span></Label>
+        <Label htmlFor="ressource_titel">{labelFor('ressource_titel')} <span className="text-destructive" aria-hidden="true">*</span></Label>
         <Input
           id="ressource_titel"
           placeholder=""
@@ -479,7 +496,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
     ),
     'ressourcentyp': (
       <div key="ressourcentyp" className="space-y-1.5">
-        <Label htmlFor="ressourcentyp">{fieldLabel('ressourcen_links', 'ressourcentyp')} <span className="text-destructive" aria-hidden="true">*</span></Label>
+        <Label htmlFor="ressourcentyp">{labelFor('ressourcentyp')} <span className="text-destructive" aria-hidden="true">*</span></Label>
         <Select
           value={lookupKey(fields.ressourcentyp) ?? ''}
           onValueChange={v => setFields(f => ({ ...f, ressourcentyp: v === 'none' ? undefined : v as any }))}
@@ -503,7 +520,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
     ),
     'ressource_url': (
       <div key="ressource_url" className="space-y-1.5">
-        <Label htmlFor="ressource_url">{fieldLabel('ressourcen_links', 'ressource_url')}</Label>
+        <Label htmlFor="ressource_url">{labelFor('ressource_url')}</Label>
         <Input
           id="ressource_url"
           type="url"
@@ -514,20 +531,9 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
         />
       </div>
     ),
-    'autor_quelle': (
-      <div key="autor_quelle" className="space-y-1.5">
-        <Label htmlFor="autor_quelle">{fieldLabel('ressourcen_links', 'autor_quelle')}</Label>
-        <Input
-          id="autor_quelle"
-          placeholder=""
-          value={fields.autor_quelle ?? ''}
-          onChange={e => setFields(f => ({ ...f, autor_quelle: e.target.value }))}
-        />
-      </div>
-    ),
     'sprache': (
       <div key="sprache" className="space-y-1.5">
-        <Label htmlFor="sprache">{fieldLabel('ressourcen_links', 'sprache')}</Label>
+        <Label htmlFor="sprache">{labelFor('sprache')}</Label>
         <div role="radiogroup" className="flex flex-wrap gap-1.5">
           <button
             type="button"
@@ -573,7 +579,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
     ),
     'bewertung': (
       <div key="bewertung" className="space-y-1.5">
-        <Label htmlFor="bewertung">{fieldLabel('ressourcen_links', 'bewertung')}</Label>
+        <Label htmlFor="bewertung">{labelFor('bewertung')}</Label>
         <div role="radiogroup" className="flex flex-wrap gap-1.5">
           <button
             type="button"
@@ -619,20 +625,20 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
     ),
     'kostenlos': (
       <div key="kostenlos" className="space-y-1.5">
-        <Label htmlFor="kostenlos">{fieldLabel('ressourcen_links', 'kostenlos')}</Label>
+        <Label htmlFor="kostenlos">{labelFor('kostenlos')}</Label>
         <div className="flex items-center gap-2 pt-1">
           <Checkbox
             id="kostenlos"
             checked={!!fields.kostenlos}
             onCheckedChange={(v) => setFields(f => ({ ...f, kostenlos: !!v }))}
           />
-          <Label htmlFor="kostenlos" className="font-normal">{fieldLabel('ressourcen_links', 'kostenlos')}</Label>
+          <Label htmlFor="kostenlos" className="font-normal">{labelFor('kostenlos')}</Label>
         </div>
       </div>
     ),
     'beschreibung_ressource': (
       <div key="beschreibung_ressource" className="space-y-1.5">
-        <Label htmlFor="beschreibung_ressource">{fieldLabel('ressourcen_links', 'beschreibung_ressource')}</Label>
+        <Label htmlFor="beschreibung_ressource">{labelFor('beschreibung_ressource')}</Label>
         <Textarea
           id="beschreibung_ressource"
           placeholder=""
@@ -643,7 +649,15 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
       </div>
     ),
   };
-  const orderedFields = applyFieldOrder(Object.keys(fieldBlocks), formEnhancements.fieldOrder);
+  // Fields this dialog never shows: the config's `hidden` and the fields the
+  // OVERVIEW changes with its own button (plan.dashboard.writes, how: button —
+  // a control, not a form value; S-3). A required field stays visible.
+  const DASHBOARD_BUTTON_FIELDS: string[] = [];
+  const ALWAYS_SHOWN: string[] = ['ressource_titel', 'ressourcentyp'];
+  // the values the plan's create flow sets itself (fixed:…): preset on create and
+  // not asked — the dialog is the record's door, the flow's rule still holds (S-12)
+  const HIDDEN = new Set<string>([...(formEnhancements.hidden ?? []), ...DASHBOARD_BUTTON_FIELDS, ...(recordId ? [] : Object.keys(PLAN_CREATE_PRESETS))].filter(k => !ALWAYS_SHOWN.includes(k)));
+  const orderedFields = dropHidden(applyFieldOrder(Object.keys(fieldBlocks), formEnhancements.fieldOrder), HIDDEN);
   const orderedFieldsKey = orderedFields.map((it) => typeof it === 'string' ? it : it.row.join('+')).join(',');
 
   // Render-Modell für Computed-Felder:
@@ -656,7 +670,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
   //     kein passendes Backend-Feld in orderedFields) erscheinen NICHT als
   //     Input, sondern unten als kompakte 'Berechnungen'-Übersicht oder als
   //     Inline-Hint unter dem letzten beitragenden Input.
-  const FIELD_LABELS: Record<string, string> = {"ressource_datei_url": "URL zur Ressource-Datei", "ressource_datei": "Datei zur Ressource hochladen", "ressource_kategorie": "Kategorie auswählen", "ressource_titel": "Titel der Ressource", "ressourcentyp": "Ressourcentyp", "ressource_url": "URL / Link", "autor_quelle": "Autor / Quelle", "sprache": "Sprache", "bewertung": "Qualitätsbewertung", "kostenlos": "Kostenlos verfügbar", "beschreibung_ressource": "Kurzbeschreibung der Ressource"};
+  const FIELD_LABELS: Record<string, string> = {"ressource_datei_url": "URL zur Ressource-Datei", "ressource_datei": "Datei zur Ressource hochladen", "ressource_kategorie": "Kategorie auswählen", "autor_quelle": "Autor / Quelle", "ressource_titel": "Titel der Ressource", "ressourcentyp": "Ressourcentyp", "ressource_url": "URL / Link", "sprache": "Sprache", "bewertung": "Qualitätsbewertung", "kostenlos": "Kostenlos verfügbar", "beschreibung_ressource": "Kurzbeschreibung der Ressource"};
   const CURRENCY_KEYS = new Set<string>([]);
   // Applookup-Referenz-Labels: pro applookup-Feld in dieser Form (ownKey)
   // eine Map { lookupKey: label } für ALLE Felder des Target-Schemas. Wird
@@ -924,7 +938,7 @@ export function RessourcenLinksDialog({ open, onClose, onSubmit, defaultValues, 
                 if (SYSTEM_ASSIGNED.includes(k) && !recordId) {
                   return (
                     <div key={k} className="space-y-1.5 min-w-0">
-                      <Label>{fieldLabel('ressourcen_links', k)}</Label>
+                      <Label>{labelFor(k)}</Label>
                       <p className="text-sm text-muted-foreground">{t('assigned_by_system')}</p>
                     </div>
                   );

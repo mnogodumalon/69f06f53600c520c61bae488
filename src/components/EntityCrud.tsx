@@ -41,7 +41,7 @@
  *
  * Overlay content per entity (the host renders these — you never compose
  * Details blocks yourself):
- *   ressourcen_links: ressource_datei_url, ressource_datei, ressource_kategorie, ressource_titel, ressourcentyp, ressource_url, autor_quelle, sprache, …  ·  → kategorien
+ *   ressourcen_links: ressource_datei_url, ressource_datei, ressource_kategorie, autor_quelle, ressource_titel, ressourcentyp, ressource_url, sprache, …  ·  → kategorien
  *   kategorien: kategorie_datei, kategoriename, themenbereich, farbe, icon_emoji, beschreibung_kategorie, kategorie_datei_url  ·  ← ressourcen_links (list + contextual +)
  */
 import { useState, useMemo, type ReactNode } from 'react';
@@ -64,6 +64,8 @@ import { t, appLabel } from '@/i18n';
 import { undoToast } from '@/lib/polish';
 import { usePermissions } from '@/lib/permissions';
 import { toast } from 'sonner';
+import { syncDoorsAfterWrite } from '@/lib/publicDoors';
+import { displayNameOf } from '@/lib/journey/rules';
 
 // The overlay union — one branch per entity, `record` typed the way the data
 // flows: Enriched* where enrichment exists, the raw record type otherwise.
@@ -77,7 +79,8 @@ export type EntityCrudData = ReturnType<typeof useDashboardData>;
 
 export interface EntityCrudOptions {
   /** Per-type overlay footer — the record's next workflow step. */
-  footer?: (top: OverlayItem) => ReactNode | { label: ReactNode; onClick: () => void } | undefined;
+  /** The action may return a sentence — the reason the step was NOT taken; the overlay shows it under the button. */
+  footer?: (top: OverlayItem) => ReactNode | { label: ReactNode; onClick: () => void | string | Promise<void | string> } | undefined;
   placement?: 'side' | 'center';
   size?: 'sm' | 'md' | 'lg' | 'xl';
 }
@@ -139,9 +142,13 @@ export function useEntityCrud(data: EntityCrudData, options?: EntityCrudOptions)
         data.setRessourcenLinks(list => list.map(r => (r.record_id === prev.record_id ? prev : r)));
         try { await LivingAppsService.updateRessourcenLink(prev.record_id, prev.fields); } catch { data.fetchAll(); }
       });
+      void syncDoorsAfterWrite('ressourcen_links', editing.record_id, fields as Record<string, unknown>);
     } else {
-      await LivingAppsService.createRessourcenLink(fields);
+      const made = await LivingAppsService.createRessourcenLink(fields);
       undoToast(`${appLabel('ressourcen_links')} — ${t('crud_created')}`);
+      // EF-51: a new parent record gets its pair of doors right away (the record's own link)
+      const madeId = (made as { id?: string; record_id?: string } | undefined)?.id ?? (made as { record_id?: string } | undefined)?.record_id;
+      if (madeId) void syncDoorsAfterWrite('ressourcen_links', madeId, fields as Record<string, unknown>).then(r => { if (!r.ok) toast.error(r.message ? `${t('door_failed')}: ${r.message}` : t('door_failed_later')); });
       data.fetchAll();
     }
   }
@@ -166,9 +173,13 @@ export function useEntityCrud(data: EntityCrudData, options?: EntityCrudOptions)
         data.setKategorien(list => list.map(r => (r.record_id === prev.record_id ? prev : r)));
         try { await LivingAppsService.updateKategorienEntry(prev.record_id, prev.fields); } catch { data.fetchAll(); }
       });
+      void syncDoorsAfterWrite('kategorien', editing.record_id, fields as Record<string, unknown>);
     } else {
-      await LivingAppsService.createKategorienEntry(fields);
+      const made = await LivingAppsService.createKategorienEntry(fields);
       undoToast(`${appLabel('kategorien')} — ${t('crud_created')}`);
+      // EF-51: a new parent record gets its pair of doors right away (the record's own link)
+      const madeId = (made as { id?: string; record_id?: string } | undefined)?.id ?? (made as { record_id?: string } | undefined)?.record_id;
+      if (madeId) void syncDoorsAfterWrite('kategorien', madeId, fields as Record<string, unknown>).then(r => { if (!r.ok) toast.error(r.message ? `${t('door_failed')}: ${r.message}` : t('door_failed_later')); });
       data.fetchAll();
     }
   }
@@ -203,7 +214,7 @@ export function useEntityCrud(data: EntityCrudData, options?: EntityCrudOptions)
           if (top.type === 'ressourcenLinks') {
             return (
               <>
-                <RecordHeader title={top.record.fields.ressource_titel ?? appLabel('ressourcen_links')} subtitle={undefined} />
+                <RecordHeader title={displayNameOf('ressourcen_links', top.record.fields as Record<string, unknown>) || appLabel('ressourcen_links')} subtitle={undefined} />
                 <RessourcenLinksDetails
                   record={top.record}
                   kategorienList={data.kategorien}
@@ -215,7 +226,7 @@ export function useEntityCrud(data: EntityCrudData, options?: EntityCrudOptions)
           if (top.type === 'kategorien') {
             return (
               <>
-                <RecordHeader title={top.record.fields.kategoriename ?? appLabel('kategorien')} subtitle={undefined} />
+                <RecordHeader title={displayNameOf('kategorien', top.record.fields as Record<string, unknown>) || appLabel('kategorien')} subtitle={undefined} />
                 <KategorienDetails
                   record={top.record}
                   ressourcenLinksList={data.ressourcenLinks}

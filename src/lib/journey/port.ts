@@ -18,6 +18,9 @@ export interface JourneyRecord {
   id: string;
   fields: Record<string, unknown>;
   createdAt: string | null;
+  /** EF-50, platform variant b: the public door handed the submission's key out with the
+   *  create — the page keeps it instead of its own (`own.adopt(ids, rec.recordKey ?? key)`). */
+  recordKey?: string | null;
 }
 
 /** What a door may be asked for beyond "everything". Every field is optional
